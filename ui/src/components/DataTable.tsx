@@ -7,6 +7,14 @@
 // shows ONE page of a bounded list: sorting and filtering act on the rows it
 // holds, and when the answer was cut the table says so beside them, so it
 // never reads as the whole tenant (M26). Paging is the Pagination beneath it.
+//
+// Two members serve a table set inside something else (0071). A row may carry
+// data attributes of its own (`rowData`), beside the `data-row` key every row
+// has, so a screen's checks select its rows by what they are. And a table set
+// inside a card or a panel is `inset`: it has no toolbar — nothing to hide and
+// no page to be one of, since the card it sits in says whatever the list needs
+// said — and is otherwise the same table, its container scrolling with its
+// first column pinned.
 
 import { useMemo, useState, type ReactNode } from "react";
 import { useI18n } from "../i18n/I18n";
@@ -23,9 +31,31 @@ export interface Column<T> {
   sortValue?(row: T): string | number;
   /** Numbers align to the end and use tabular figures. */
   numeric?: boolean;
+  /**
+   * A column of long values — a build's version string — wraps them rather
+   * than widening the table past its place. Every other cell stays on one line.
+   */
+  wrap?: boolean;
 }
 
 export type SortDir = "ascending" | "descending";
+
+/** A row's own data attributes, beside the `data-row` key every row carries. */
+export type RowData = Readonly<Record<`data-${string}`, string>>;
+
+/**
+ * The toolbar above the rows — the cut-page note and the column menu — or
+ * none, for a table set inside a card or a panel (`inset`), whose card says
+ * what the list needs said.
+ */
+type Toolbar =
+  | {
+      inset?: false;
+      /** Said beside the table when its rows are one page of more. */
+      partialNote?: string;
+      onHidden?(hidden: string[]): void;
+    }
+  | { inset: true; partialNote?: never; onHidden?: never };
 
 export interface TableSort {
   column: string;
@@ -53,6 +83,7 @@ export function DataTable<T>({
   rows,
   rowKey,
   rowLabel,
+  rowData,
   sort,
   onSort,
   hidden = [],
@@ -63,7 +94,8 @@ export function DataTable<T>({
   refreshing = false,
   partialNote,
   empty,
-}: {
+  inset = false,
+}: Toolbar & {
   /** What the table lists, for assistive technology. */
   caption: string;
   columns: readonly Column<T>[];
@@ -71,16 +103,15 @@ export function DataTable<T>({
   rowKey(row: T): string;
   /** A row's name, for its checkbox and its actions menu. */
   rowLabel(row: T): string;
+  /** A row's own data attributes, for the checks that select it. */
+  rowData?(row: T): RowData;
   sort?: TableSort | null;
   onSort?(sort: TableSort | null): void;
   hidden?: readonly string[];
-  onHidden?(hidden: string[]): void;
   selected?: ReadonlySet<string>;
   onSelected?(selected: Set<string>): void;
   rowActions?(row: T): readonly MenuItem[];
   refreshing?: boolean;
-  /** Said beside the table when its rows are one page of more. */
-  partialNote?: string;
   /** What the table shows when it holds no rows after filtering. */
   empty?: ReactNode;
 }) {
@@ -120,23 +151,25 @@ export function DataTable<T>({
   };
   return (
     <div className={styles.wrap}>
-      <div className={styles.toolbar}>
-        {partialNote ? <p className={styles.note} data-partial-note="">{partialNote}</p> : <span />}
-        {onHidden ? (
-          <Menu
-            label={t("component.table.columns")}
-            triggerLabel={t("component.table.columns")}
-            trigger={ColumnsGlyph}
-            items={columns.slice(1).map((c) => ({
-              id: c.id,
-              label: c.header,
-              checked: !hidden.includes(c.id),
-              onSelect: () =>
-                onHidden(hidden.includes(c.id) ? hidden.filter((h) => h !== c.id) : [...hidden, c.id]),
-            }))}
-          />
-        ) : null}
-      </div>
+      {inset ? null : (
+        <div className={styles.toolbar}>
+          {partialNote ? <p className={styles.note} data-partial-note="">{partialNote}</p> : <span />}
+          {onHidden ? (
+            <Menu
+              label={t("component.table.columns")}
+              triggerLabel={t("component.table.columns")}
+              trigger={ColumnsGlyph}
+              items={columns.slice(1).map((c) => ({
+                id: c.id,
+                label: c.header,
+                checked: !hidden.includes(c.id),
+                onSelect: () =>
+                  onHidden(hidden.includes(c.id) ? hidden.filter((h) => h !== c.id) : [...hidden, c.id]),
+              }))}
+            />
+          ) : null}
+        </div>
+      )}
       <div className={styles.scroll} tabIndex={0} role="region" aria-label={caption}>
         <table className={styles.table} aria-busy={refreshing || undefined}>
           <caption className={styles.caption}>{caption}</caption>
@@ -151,6 +184,7 @@ export function DataTable<T>({
                     aria-sort={dir}
                     className={i === 0 ? styles.pinned : undefined}
                     data-numeric={c.numeric || undefined}
+                    data-wrap={c.wrap || undefined}
                     data-column={c.id}
                   >
                     <span className={styles.headCell}>
@@ -190,10 +224,10 @@ export function DataTable<T>({
               const k = rowKey(row);
               const isSelected = selected?.has(k) ?? false;
               return (
-                <tr key={k} aria-selected={selected !== undefined ? isSelected : undefined} data-row={k}>
+                <tr key={k} {...rowData?.(row)} aria-selected={selected !== undefined ? isSelected : undefined} data-row={k}>
                   {visible.map((c, i) =>
                     i === 0 ? (
-                      <th key={c.id} scope="row" className={styles.pinned}>
+                      <th key={c.id} scope="row" className={styles.pinned} data-wrap={c.wrap || undefined}>
                         <span className={styles.headCell}>
                           {selected !== undefined ? (
                             <Checkbox
@@ -206,7 +240,7 @@ export function DataTable<T>({
                         </span>
                       </th>
                     ) : (
-                      <td key={c.id} data-numeric={c.numeric || undefined}>
+                      <td key={c.id} data-numeric={c.numeric || undefined} data-wrap={c.wrap || undefined}>
                         {c.cell(row)}
                       </td>
                     ),

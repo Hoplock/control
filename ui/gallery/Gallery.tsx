@@ -474,6 +474,19 @@ function Data() {
       <div data-component="data table, loading">
         <TableSkeleton headers={columns.map((c) => c.header)} rows={3} />
       </div>
+      <div data-component="data table, inset">
+        <section className={styles.panel} aria-label={t("fleet.table.caption")}>
+          <DataTable
+            inset
+            caption={t("fleet.table.caption")}
+            columns={columns}
+            rows={ROWS}
+            rowKey={(r) => r.id}
+            rowLabel={(r) => r.id}
+            rowData={(r) => ({ "data-zone": r.zone })}
+          />
+        </section>
+      </div>
       <div data-component="data table, empty">
         <DataTable
           caption={t("fleet.table.caption")}
