@@ -518,7 +518,9 @@ offers as the operator types, which bind nothing: a new value may be typed,
 0068).
 
 **Composites** — data table (sticky header, pinned first column, column sort,
-column visibility, row selection, per-row actions, saved views), filter bar
+column visibility, row selection, per-row actions, saved views, a row's own
+data attributes, a column of long values that wraps, and an inset form for a
+table set inside a card or a panel), filter bar
 (chip-based, URL-serialisable under `/console/`, §4), time range picker (absolute and relative),
 detail drawer, timeline (Explain), tree (fleet graph, hop path), JSON viewer
 (collapsible, copyable), command palette, page header (title, id, status,
@@ -580,7 +582,20 @@ states are one frame (`States.tsx`: `ScreenFrame`, `ErrorState`, `EmptyState`,
 `PartialNotice`, `Skeleton`). A data table shows **one page** of a bounded
 list (PLAN M26): it says so beside its rows when the answer was cut, its sort
 and filters act on that page, and `Pagination` moves by the answer's own
-cursor. Saved views are named URLs, kept per operator in the browser. The
+cursor. Saved views are named URLs, kept per operator in the browser. **Every
+list is the data table, wherever it sits** (0071): a table set inside a card
+or a panel — a finding's evidence, a build's profiles, a step's sessions, the
+deployment's nodes — is its **inset** form (`inset`), which has no toolbar:
+nothing in it is hidden and it is no page of a longer answer, so the card it
+sits in says whatever the list needs said (a finding's "3 of 140 shown"). It
+is otherwise the same table — the operator's density, the sticky header, the
+pinned first column in its own scrolling container (§4) — so `inset` takes
+neither a cut-page note nor a column menu. A row carries the data attributes
+a screen's checks select it by (`rowData`, such as `data-level`), beside the
+`data-row` key every row has. A cell stays on one line, so a wide table
+scrolls rather than reflows; a column of long values — the deployment's build
+version strings — `wrap`s instead, so the list keeps its place. The only `<table>` outside the set is the audit
+view's counts, a chart (§11). The
 overlays are the platform's own: `<dialog>` opened modal (the browser traps
 and restores focus), and a menu is a popover in the top layer anchored to its
 button. A test-only gallery (`ui/gallery/`, never built into the console)
@@ -911,7 +926,7 @@ are in the registry too. In detail:
 10. **Consistency** (0060, `ui/test/consistency.test.ts`, run by the
    unit-test job). Holds across every screen what the per-screen checks
    cannot see: no control, overlay or instant outside the set; no `<table>`
-   but the data table's, beyond a named count that may only fall; a status
+   but the data table's and the audit view's counts (0071, §7); a status
    hue only where §7 names one; a badge's hue only for break-glass; every
    registered screen headed by the page header; Fleet and Audit compact and
    every other screen comfortable; §6's table and the `STATUS` map the same
