@@ -108,4 +108,6 @@ the job holds each screen to within 1% of a slightly older picture of it.
 `ui/` is not a Go package, so `make release-check` sees nothing; but
 Enterprise's screens build from this component set (M20, 0050), and the data
 table's contract gained three members they may use. A downstream sync for
-`hoplock/enterprise` is queued in `prompts/downstream/queued/`. Proxy: none.
+`hoplock/enterprise` is queued in
+`prompts/downstream/queued/control-PR#197-every-list-through-the-data-table.md`.
+Proxy: none.
