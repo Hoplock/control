@@ -4,7 +4,8 @@
 // a check never observed is Not reported, never healthy; and a health that
 // could not be read is an outage, never a denial.
 
-import type { Health, Identity, Reason } from "../api/types";
+import type { Health, Identity, NodeHealth, Reason } from "../api/types";
+import { DataTable, type Column } from "../components/DataTable";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ErrorState, ScreenFrame, Skeleton } from "../components/States";
 import { Ident } from "../components/Ident";
@@ -98,6 +99,23 @@ function HealthSection({ health }: { health: Health }) {
   const { t, f } = useI18n();
   const status = HEALTH_STATUS[health.state] ?? HEALTH_STATUS.unknown;
   const members = health.nodes.members;
+  const nodeColumns: Column<NodeHealth>[] = [
+    { id: "node", header: t("deployment.node"), cell: (m) => <Ident value={m.node_id} /> },
+    { id: "version", header: t("deployment.node.version"), wrap: true, cell: (m) => <Ident value={m.version} /> },
+    {
+      id: "state",
+      header: t("deployment.node.state"),
+      cell: (m) => {
+        const s = HEALTH_STATUS[m.state] ?? HEALTH_STATUS.unknown;
+        return <Status tone={s.tone} label={t(s.label)} />;
+      },
+    },
+    {
+      id: "reported",
+      header: t("deployment.node.reported"),
+      cell: (m) => (m.reported_at ? <Timestamp at={m.reported_at} /> : t("deployment.node.never")),
+    },
+  ];
   return (
     <section className={styles.section} aria-labelledby="deployment-health">
       <div className={styles.header}>
@@ -119,43 +137,14 @@ function HealthSection({ health }: { health: Health }) {
       {members.length === 0 ? (
         <EmptyState title={t("deployment.nodes")} body={t("deployment.nodes.none")} />
       ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th scope="col">{t("deployment.node")}</th>
-                <th scope="col">{t("deployment.node.version")}</th>
-                <th scope="col">{t("deployment.node.state")}</th>
-                <th scope="col">{t("deployment.node.reported")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((m) => {
-                const s = HEALTH_STATUS[m.state] ?? HEALTH_STATUS.unknown;
-                return (
-                  <tr key={m.node_id}>
-                    <th scope="row">
-                      <Ident value={m.node_id} />
-                    </th>
-                    <td>
-                      <Ident value={m.version} />
-                    </td>
-                    <td>
-                      <Status tone={s.tone} label={t(s.label)} />
-                    </td>
-                    <td>
-                      {m.reported_at ? (
-                        <Timestamp at={m.reported_at} />
-                      ) : (
-                        t("deployment.node.never")
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          inset
+          caption={t("deployment.nodes")}
+          columns={nodeColumns}
+          rows={members}
+          rowKey={(m) => m.node_id}
+          rowLabel={(m) => m.node_id}
+        />
       )}
     </section>
   );

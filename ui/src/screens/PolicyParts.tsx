@@ -13,6 +13,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Answer } from "../api/client";
 import type {
   Finding,
+  Flip,
   FlipGroup,
   PolicyActivation,
   PolicyBundle,
@@ -26,6 +27,7 @@ import { Badge, Chip } from "../components/Badge";
 import { Button, TextButton } from "../components/Button";
 import { JsonViewer, sourceLineId, SourceView, type SourceNote } from "../components/Code";
 import { CopyableId } from "../components/CopyableId";
+import { DataTable, type Column } from "../components/DataTable";
 import { ConfirmDialog, type ConfirmFailure } from "../components/Dialog";
 import { DiffSkeleton, DiffView } from "../components/Diff";
 import { Checkbox } from "../components/Field";
@@ -436,8 +438,24 @@ function RuleOrDefault({ rule }: { rule?: string }) {
 }
 
 function FlipGroups({ title, groups, kind }: { title: string; groups: readonly FlipGroup[]; kind: string }) {
-  const { t, f } = useI18n();
+  const { t } = useI18n();
   if (groups.length === 0) return null;
+  const flipColumns: Column<Flip>[] = [
+    {
+      id: "decision",
+      header: t("policies.sim.col.decision"),
+      cell: (x) => (
+        <Link to={`explain/decisions/${encodeURIComponent(x.decision_id)}`} className={styles.mono}>
+          <span dir="ltr" translate="no">
+            {x.decision_id}
+          </span>
+        </Link>
+      ),
+    },
+    { id: "subject", header: t("policies.sim.col.subject"), cell: (x) => <Ident>{x.subject}</Ident> },
+    { id: "target", header: t("policies.sim.col.target"), cell: (x) => <Ident>{x.target}</Ident> },
+    { id: "at", header: t("policies.sim.col.at"), cell: (x) => <Timestamp at={x.decided_at} /> },
+  ];
   return (
     <section className={styles.flipSection} data-flips={kind} aria-label={title}>
       <h3 className={styles.subTitle}>{title}</h3>
@@ -456,39 +474,15 @@ function FlipGroups({ title, groups, kind }: { title: string; groups: readonly F
             <RuleOrDefault rule={g.now_rule} />
             <Badge>{t("policies.sim.decisions", { count: g.count })}</Badge>
           </p>
-          <table className={styles.flipTable}>
-            <caption className={styles.visuallyHidden}>{title}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t("policies.sim.col.decision")}</th>
-                <th scope="col">{t("policies.sim.col.subject")}</th>
-                <th scope="col">{t("policies.sim.col.target")}</th>
-                <th scope="col">{t("policies.sim.col.at")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {g.flips.map((x) => (
-                <tr key={x.decision_id} data-flip={x.decision_id}>
-                  <td>
-                    <Link to={`explain/decisions/${encodeURIComponent(x.decision_id)}`} className={styles.mono}>
-                      <span dir="ltr" translate="no">
-                        {x.decision_id}
-                      </span>
-                    </Link>
-                  </td>
-                  <td>
-                    <Ident>{x.subject}</Ident>
-                  </td>
-                  <td>
-                    <Ident>{x.target}</Ident>
-                  </td>
-                  <td>
-                    <Timestamp at={x.decided_at} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataTable
+            inset
+            caption={title}
+            columns={flipColumns}
+            rows={g.flips}
+            rowKey={(x) => x.decision_id}
+            rowLabel={(x) => x.decision_id}
+            rowData={(x) => ({ "data-flip": x.decision_id })}
+          />
         </div>
       ))}
     </section>

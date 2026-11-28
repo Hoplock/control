@@ -17,8 +17,10 @@
 //   - a build whose declaration cannot judge the ban: `Not judged`, never fine.
 
 import type { Finding } from "../api/types";
+import { DataTable, type Column } from "../components/DataTable";
 import { StatusOf } from "../components/Status";
 import { useI18n } from "../i18n/I18n";
+import type { Translate } from "../i18n/messages";
 import type { Load } from "../shell/load";
 import { AXIS_LABEL, Idents, PqHybridNote, ProxyChips } from "./AlgorithmParts";
 import { PQ_HYBRID, type Build } from "./algorithmModel";
@@ -83,6 +85,39 @@ function Instant({ at }: { at?: string }) {
   );
 }
 
+const targetName = (x: KexTarget) => (x.port ? `${x.hostname}:${x.port}` : x.hostname);
+
+/** A target the raised floor breaks: the level it met, what it negotiated and offered, and when. */
+function belowColumns(t: Translate): Column<KexTarget>[] {
+  return [
+    {
+      id: "target",
+      header: t("policies.floor.col.target"),
+      cell: (x) => (
+        <code dir="ltr" translate="no">
+          {targetName(x)}
+        </code>
+      ),
+    },
+    {
+      id: "met",
+      header: t("policies.floor.col.met"),
+      cell: (x) => (
+        <code dir="ltr" translate="no">
+          {x.floor_met}
+        </code>
+      ),
+    },
+    {
+      id: "negotiated",
+      header: t("policies.floor.col.negotiated"),
+      cell: (x) => (x.negotiated ? <Idents names={[x.negotiated]} /> : <span className={styles.quiet}>{t("algorithms.none")}</span>),
+    },
+    { id: "offered", header: t("policies.floor.col.offered"), cell: (x) => <Idents names={x.offered ?? []} /> },
+    { id: "observed", header: t("policies.floor.col.observed"), cell: (x) => <Instant at={x.observed_at} /> },
+  ];
+}
+
 /** The evidence one algorithm finding carries, set out inside its card. */
 export function AlgorithmDetail({ finding: fd, builds }: { finding: Finding; builds?: Load<Build[]> }) {
   const { t } = useI18n();
@@ -95,43 +130,15 @@ export function AlgorithmDetail({ finding: fd, builds }: { finding: Finding; bui
       const targets = objects<KexTarget>(p.targets, (o) => typeof o.hostname === "string");
       return (
         <div className={styles.stack} data-floor-impact="below">
-          <div className={styles.tableWrap} tabIndex={0} role="region" aria-label={t("policies.floor.below.caption")}>
-            <table className={styles.table}>
-              <caption className={styles.visuallyHidden}>{t("policies.floor.below.caption")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("policies.floor.col.target")}</th>
-                  <th scope="col">{t("policies.floor.col.met")}</th>
-                  <th scope="col">{t("policies.floor.col.negotiated")}</th>
-                  <th scope="col">{t("policies.floor.col.offered")}</th>
-                  <th scope="col">{t("policies.floor.col.observed")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {targets.map((x) => (
-                  <tr key={`${x.hostname}:${x.port ?? 0}`} data-target={x.hostname}>
-                    <th scope="row">
-                      <code dir="ltr" translate="no">
-                        {x.port ? `${x.hostname}:${x.port}` : x.hostname}
-                      </code>
-                    </th>
-                    <td>
-                      <code dir="ltr" translate="no">
-                        {x.floor_met}
-                      </code>
-                    </td>
-                    <td>{x.negotiated ? <Idents names={[x.negotiated]} /> : <span className={styles.quiet}>{t("algorithms.none")}</span>}</td>
-                    <td>
-                      <Idents names={x.offered ?? []} />
-                    </td>
-                    <td>
-                      <Instant at={x.observed_at} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            inset
+            caption={t("policies.floor.below.caption")}
+            columns={belowColumns(t)}
+            rows={targets}
+            rowKey={(x) => `${x.hostname}:${x.port ?? 0}`}
+            rowLabel={targetName}
+            rowData={(x) => ({ "data-target": x.hostname })}
+          />
           <Cut finding={fd} name="targets" shown={targets.length} />
           <Notice tone="warn">{t("policies.floor.warnsOnly")}</Notice>
           {pq}
@@ -177,31 +184,26 @@ export function AlgorithmDetail({ finding: fd, builds }: { finding: Finding; bui
       return (
         <div className={styles.stack} data-ban-emptied={axis}>
           <p className={styles.meta}>{t("policies.ban.refuse", { axis: axisLabel })}</p>
-          <div className={styles.tableWrap} tabIndex={0} role="region" aria-label={t("policies.ban.refuse", { axis: axisLabel })}>
-            <table className={styles.table}>
-              <caption className={styles.visuallyHidden}>{t("policies.ban.refuse", { axis: axisLabel })}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("policies.ban.col.proxy")}</th>
-                  <th scope="col">{t("policies.ban.col.offers", { axis: axisLabel })}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {on.map((e) => (
-                  <tr key={e.proxy_id} data-proxy={e.proxy_id}>
-                    <th scope="row">
-                      <code dir="ltr" translate="no">
-                        {e.proxy_id}
-                      </code>
-                    </th>
-                    <td>
-                      <Idents names={e.offered ?? []} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            inset
+            caption={t("policies.ban.refuse", { axis: axisLabel })}
+            columns={[
+              {
+                id: "proxy",
+                header: t("policies.ban.col.proxy"),
+                cell: (e) => (
+                  <code dir="ltr" translate="no">
+                    {e.proxy_id}
+                  </code>
+                ),
+              },
+              { id: "offers", header: t("policies.ban.col.offers", { axis: axisLabel }), cell: (e) => <Idents names={e.offered ?? []} /> },
+            ]}
+            rows={on}
+            rowKey={(e) => e.proxy_id}
+            rowLabel={(e) => e.proxy_id}
+            rowData={(e) => ({ "data-proxy": e.proxy_id })}
+          />
           <Cut finding={fd} name="proxies" shown={on.length} />
           <Disagreement builds={builds} emptied={emptied} />
           <Notice tone="warn">{t("policies.ban.warnsOnly")}</Notice>
