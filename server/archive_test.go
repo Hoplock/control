@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/hoplock/control/ext"
+	"github.com/hoplock/control/internal/config/listentest"
 	"github.com/hoplock/control/internal/identity"
 	"github.com/hoplock/control/internal/store"
 	"github.com/hoplock/control/server"
@@ -48,7 +49,7 @@ func (a *recordingArchive) held() []ext.AuditRecord {
 // registry and extra configuration, until the test ends.
 func runHost(t *testing.T, registry *ext.Registry, extra string) (base string, st *store.Store, logs *lockedBuffer) {
 	t.Helper()
-	south, north := freeAddrs(t)
+	south, north := listentest.Pair(t)
 	return runHostAt(t, registry, extra, south, north)
 }
 
