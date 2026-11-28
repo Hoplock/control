@@ -89,6 +89,20 @@ passed and `--update-snapshots=all` left the image alone, and a Pillow
 sessions are in no baseline state (step 3 needs steps 1 and 2 run), so the PR
 shows them from a walk of the runbook, `main`'s build beside this one.
 
+### Noticed, not changed
+
+Regenerating the whole baseline showed **86 other images that differ from
+the committed ones** by pixel and that no phase retook, because each change
+is under the job's tolerance (1% of pixels, colour threshold 0.2). None is
+this phase's, and all were restored. The larger ones: Fleet's loading, empty
+and error states still show the summary before 0064's "Unsupported contract"
+(1.4–3%); the claim mapping's loading state (39% of pixels, faint);
+the policy version's header buttons; the audit records' rows (0.1–0.2%);
+the Deployment view's empty and partial states say "North-bound API 7".
+The rest are a handful of anti-aliased pixels. A phase that wants the
+baseline exact retakes it whole, as here, and reviews the drift; until then
+the job holds each screen to within 1% of a slightly older picture of it.
+
 ### Cross-repo
 
 `ui/` is not a Go package, so `make release-check` sees nothing; but
