@@ -16,24 +16,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hoplock/control/internal/config/listentest"
 	"github.com/hoplock/control/internal/store"
 	"github.com/hoplock/control/internal/store/storetest"
 	"github.com/hoplock/control/internal/tlsconf/tlstest"
 )
-
-// freeAddr is a loopback address nothing listens on.
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().String()
-	if err := ln.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return addr
-}
 
 func writeDaemonConfig(t *testing.T, doc string) string {
 	t.Helper()
@@ -66,7 +53,7 @@ func TestATLSBlockThatCannotBeHonouredRefusesTheStart(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			south, north := freeAddr(t), freeAddr(t)
+			south, north := listentest.Pair(t)
 			path := writeDaemonConfig(t, "listeners: {south: \""+south+"\", north: \""+north+"\"}\n"+
 				"database: {dsn: \"postgres://hoplock@127.0.0.1:1/nothing?sslmode=disable&connect_timeout=1\"}\n"+
 				tc.section+":\n"+tc.block)
@@ -98,7 +85,8 @@ type running struct {
 
 func startDaemon(t *testing.T, dsn, sections string) running {
 	t.Helper()
-	r := running{south: freeAddr(t), north: freeAddr(t), log: &syncBuffer{}}
+	south, north := listentest.Pair(t)
+	r := running{south: south, north: north, log: &syncBuffer{}}
 	path := writeDaemonConfig(t, "tenant: wire\nlisteners: {south: \""+r.south+"\", north: \""+r.north+"\"}\n"+
 		"database: {dsn: \""+dsn+"\"}\n"+sections)
 	ctx, cancel := context.WithCancel(t.Context())

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/hoplock/control/ext"
+	"github.com/hoplock/control/internal/config/listentest"
 	"github.com/hoplock/control/internal/identity"
 	"github.com/hoplock/control/internal/store"
 	"github.com/hoplock/control/server"
@@ -106,7 +107,7 @@ func syncRow(t *testing.T, base, token string) (registered bool, started *bool, 
 }
 
 func TestTheDaemonStartsTheIdentitySyncOnceBeforeAnyListenerAcceptsAndStopsItOnShutdown(t *testing.T) {
-	south, north := freeAddrs(t)
+	south, north := listentest.Pair(t)
 	sync := &identitySync{probe: []string{south, north}, stoppedDone: make(chan struct{})}
 	stopped := sync.stoppedDone
 	// Registered before the host runs, so it runs after the host has stopped.
@@ -243,7 +244,7 @@ func TestControlWithNoIdentitySyncBuildsNoSink(t *testing.T) {
 // no sync could ever match would refuse every login through the connector.
 func TestADirectoryClaimNeedsARegisteredSync(t *testing.T) {
 	dsn := testDatabase(t)
-	south, north := freeAddrs(t)
+	south, north := listentest.Pair(t)
 	path := writeFile(t, configDoc(south, north, dsn)+hostSection)
 	connector := writeFile(t, `{"issuer":"https://idp.example.com","client_id":"control","redirect_uri":"https://control.example.com/cb"}`)
 
@@ -308,7 +309,7 @@ func provisionUnder(t *testing.T, st *store.Store, source string) {
 // (0042).
 func TestATieToASourceNothingHasWrittenIsRefused(t *testing.T) {
 	dsn := testDatabase(t)
-	south, north := freeAddrs(t)
+	south, north := listentest.Pair(t)
 	path := writeFile(t, configDoc(south, north, dsn)+hostSection)
 	connector := writeFile(t, `{"issuer":"https://idp.example.com","client_id":"control","redirect_uri":"https://control.example.com/cb"}`)
 	migrate(t, path, hostOptions(&sectionRecorder{}, ext.NewRegistry()))
@@ -534,7 +535,7 @@ func TestATightenedMappingReachesBothDirectoriesWithNoSyncCall(t *testing.T) {
 // not yet on the active version (0043).
 func TestTheMappingCommandsShowDirectoriesAndWhatRemains(t *testing.T) {
 	dsn := testDatabase(t)
-	south, north := freeAddrs(t)
+	south, north := listentest.Pair(t)
 	path := writeFile(t, configDoc(south, north, dsn)+hostSection)
 	doc := writeFile(t, "schema_version: 1\ngroups:\n  claim: groups\n  require_directories: true\n  map:\n"+
 		"    - external: admins\n      directories: [okta-a, emea]\n      group: a-admins\n")

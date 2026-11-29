@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/hoplock/control/ext"
+	"github.com/hoplock/control/internal/config/listentest"
 	"github.com/hoplock/control/internal/identity"
 	"github.com/hoplock/control/internal/store"
 )
@@ -103,7 +104,7 @@ func actionRow(t *testing.T, base, token string) (registered bool, started *bool
 }
 
 func TestTheDaemonStartsTheActionHandlerOnceBeforeAnyListenerAcceptsAndStopsItOnShutdown(t *testing.T) {
-	south, north := freeAddrs(t)
+	south, north := listentest.Pair(t)
 	handler := &actionHandler{probe: []string{south, north}, stoppedDone: make(chan struct{})}
 	stopped := handler.stoppedDone
 	// Registered before the host runs, so it runs after the host has stopped.
