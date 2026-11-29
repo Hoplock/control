@@ -6,6 +6,10 @@
 #   deploy/bin/hoplock-control  this server, as the e2e test host
 #                               (test/e2e/host: cmd/hoplock-control plus the fake
 #                               extensions three scenarios drive)
+#   deploy/bin/e2e-idp          the topology's OIDC provider (test/e2e/idp), which
+#                               the console's connectors federate to
+#   deploy/bin/e2e-gate         the stream-unhealthy scenario's gate in front of the
+#                               south-bound listener (test/e2e/gate)
 #
 # Binaries are built on the host rather than in a builder stage, for the reason
 # the proxy repository gives: the toolchain and module cache are already here, in
@@ -56,4 +60,8 @@ CGO_ENABLED=0 GOOS=linux go -C "$checkout" build -trimpath \
 	-o "$here/bin/hoplock-proxy" ./cmd/proxy
 CGO_ENABLED=0 GOOS=linux go -C "$root" build -trimpath -tags e2e \
 	-o "$here/bin/hoplock-control" ./test/e2e/host
+CGO_ENABLED=0 GOOS=linux go -C "$root" build -trimpath -tags e2e \
+	-o "$here/bin/e2e-idp" ./test/e2e/idp
+CGO_ENABLED=0 GOOS=linux go -C "$root" build -trimpath -tags e2e \
+	-o "$here/bin/e2e-gate" ./test/e2e/gate
 echo "build: hoplock-proxy @ $commit, hoplock-control @ $(git -C "$root" rev-parse --short HEAD)"

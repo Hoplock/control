@@ -16,7 +16,10 @@
   - §3 at `internal/fleet` (the graph, the registry and the staleness rule),
     and §9 (the test topology).
 - `docs/learnings/`: every summary. Open in full `0061-e2e-topology-and-ci`
-  (the topology, finding 2 and the seeded registration), `0006-fleet-registry-
+  (the topology, finding 2 and the seeded registration), `0072-e2e-scenarios-
+  through-a-test-host` (the scenarios that now follow 0061's, restarting a
+  component under a second configuration, and its found 3: a proxy is live
+  only while subscribed), `0006-fleet-registry-
   and-config-distribution` (registrations, liveness and the graph), `0019-
   northbound-api-and-policy-lifecycle` (the last re-vendor, and the
   `/config/report` handler this one follows) and `0064-single-contract-version`
@@ -173,8 +176,11 @@ it:
   - `fleet.relay_registration_ttl: 8760h` and its comment in
     `deploy/control/control.yaml`;
   - the first bullet of `deploy/README.md`'s "What this topology cannot prove".
-- **Choose the topology's TTL.** Set one under 60s, which keeps §7's second
-  scenario short, and say why in `deploy/control/control.yaml`.
+- **Choose the topology's TTL.** Set one under 60s in
+  `deploy/control/control.yaml`, which keeps §7's second scenario short, and
+  say why there. Alternatively, keep the default and give only that scenario
+  a shorter TTL, through the second-configuration mechanism 0072 added
+  (`E2E_CONTROL_CONFIG`; `deploy/README.md`).
 - **Who reports.** `proxy-edge` is the hub (`chain.accept`), so it sends the
   reports with its own credential. `proxy-relay` registers with it and reports
   nothing.
@@ -217,9 +223,10 @@ it:
   `## Upstream request` (`docs/CROSS-REPO-PROTOCOL.md` §3.2, §4.2). Never
   approximate it here.
 - Chain-leg session correlation, the other gap 0061 found.
-- 0072's six scenarios. If 0072 has already landed, keep its scenarios green
-  across the pin move. If it has not, it keeps the old pin until this phase
-  merges.
+- 0072's six scenarios. They stay as they are and stay green across the pin
+  move. Place §7's two scenarios after them and before the closing four, and
+  have each proxy §7 stopped or killed back and subscribed before the closing
+  four run.
 - Showing a registration's age or source in the console. Fleet already shows
   live registrations, and its fixture (`ui/e2e/fixture/`) seeds its own.
 

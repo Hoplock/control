@@ -19,11 +19,18 @@
 #   probe         the client image on the south network, for one TLS handshake
 #                 at a time: not started by `make e2e-up` (profile `probe`), and
 #                 run by the wire-posture scenario with `compose run --rm`
+#   idp           the OIDC provider the console's connectors federate to
+#                 (test/e2e/idp), for the directory scenarios' console sign-ins
+#   control-gate  a reverse proxy in front of control's south-bound listener
+#                 that refuses only the event stream (test/e2e/gate): started
+#                 by the stream-unhealthy scenario alone (profile `gate`)
 #
 # Networks, and what each is load-bearing for. Every one but `north` is
 # `internal`: nothing on it reaches, or is reached from, outside the topology.
 #   north         control's north-bound listener, published on the host's
-#                 loopback for the suite (an operator's tooling, in effect)
+#                 loopback for the suite (an operator's tooling, in effect), and
+#                 the IdP it federates to, whose authorization endpoint is
+#                 published there too (the suite is the browser)
 #   db            control ↔ postgres
 #   south-edge    proxy-edge → control's south-bound listener (and, for the
 #                 length of one handshake, the probe)
@@ -86,9 +93,13 @@ services:
       postgres: {condition: service_healthy}
     restart: "no"
 
+  # E2E_CONTROL_CONFIG names another file in deploy/control for the scenario
+  # that restarts this server under a second configuration
+  # (stream_unhealthy_no_hint), which writes it from control.yaml and recreates
+  # this service with it; unset, it is control.yaml.
   control:
     <<: *control-image
-    command: ["--config", "/etc/hoplock/control.yaml"]
+    command: ["--config", "/etc/hoplock/${E2E_CONTROL_CONFIG:-control.yaml}"]
     networks: [north, db, south-edge, south-zone]
     ports:
       - "127.0.0.1:18081:8081"
@@ -108,8 +119,10 @@ services:
     # a real deployment's.
     environment:
       SSL_CERT_FILE: /material/tls_ca.pem
+    # E2E_PROXY_EDGE_CONFIG is the same for this proxy: the uid-lease scenario
+    # recreates it under a narrower uid range written from proxy-edge.yaml.
     volumes:
-      - ./proxy/proxy-edge.yaml:/etc/hoplock/config.yaml:ro
+      - ./proxy/${E2E_PROXY_EDGE_CONFIG:-proxy-edge.yaml}:/etc/hoplock/config.yaml:ro
       - ./keys:/material:ro
     networks: [south-edge, edge, core, relay]
     depends_on: [control]
@@ -181,10 +194,42 @@ services:
   # proves the south-bound listener refuses a classical-only handshake, which
   # nothing a proxy does can show. A profile keeps it out of `up`, so the
   # south network holds the proxies and this server and nothing else, except
-  # for the length of one `compose run --rm probe`.
+  # for the length of one `compose run --rm probe` (and of the one scenario
+  # that starts control-gate, below).
   probe:
     image: hoplock-control-e2e/client
     profiles: [probe]
+    volumes:
+      - ./keys:/material:ro
+    networks: [south-edge]
+
+  # The directory scenarios' identity provider (test/e2e/idp; phase 0072). A
+  # container, never a route on this server: Control reaches its discovery,
+  # keys and token endpoint as http://idp:8090 on `north`, and the suite, the
+  # browser, reaches its authorization endpoint on the host's loopback.
+  idp:
+    build:
+      context: .
+      dockerfile: idp/Dockerfile
+      args: *base
+    image: hoplock-control-e2e/idp
+    command: ["-issuer", "http://idp:8090", "-browser-origin", "http://127.0.0.1:18090"]
+    networks: [north]
+    ports:
+      - "127.0.0.1:18090:8090"
+
+  # The stream-unhealthy scenario's broken event path (test/e2e/gate): every
+  # south-bound call passes through to control except the one that opens a
+  # proxy's revocation stream. The scenario starts it, recreates proxy-edge
+  # pointed at it, and removes it after; a profile keeps it out of `up`, so the
+  # south network otherwise holds the proxies and this server alone.
+  control-gate:
+    build:
+      context: .
+      dockerfile: gate/Dockerfile
+      args: *base
+    image: hoplock-control-e2e/gate
+    profiles: [gate]
     volumes:
       - ./keys:/material:ro
     networks: [south-edge]

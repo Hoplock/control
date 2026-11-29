@@ -38,3 +38,6 @@ config.local.yaml
 /deploy/keys/
 /deploy/control/seed.yaml
 /deploy/.env
+# The second configurations scenarios write and restart a component with.
+/deploy/control/control.e2e-*.yaml
+/deploy/proxy/proxy-edge.e2e-*.yaml

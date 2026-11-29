@@ -2966,9 +2966,6 @@ this server does once 0074 lands:
   (`deploy/build.sh` holds the two together), and the suite proves a
   registration dropping both by report and by age.
 
-0072, the other queued phase that touches the topology, keeps the pin where it
-is.
-
 ---
 
 ## 5. Policy model & evaluation (M3, M4)
@@ -3276,7 +3273,13 @@ fail together.
 rule.** Liveness is a live event subscription (`internal/revoke` serves it and
 implements `fleet.SubscriptionState`), so a proxy that holds one is hinted and a
 proxy that does not is answered without a hint — on both responses, through the
-one function. The subscription may be held on any node: the gate reads this
+one function. Today that second case is never reached for a proxy's own
+authorize: liveness is a heartbeat or a live subscription, nothing reports a
+heartbeat (the contract has none, so `fleet.Registry.Heartbeat` has no
+production caller), and the router refuses an entry proxy that is not live
+(`entry-not-live`, an outage). So a proxy whose stream is down is answered no
+decision at all rather than one without a hint, which 0072 proved against the
+real proxy; whether such a proxy should be decided without a hint is open. The subscription may be held on any node: the gate reads this
 node's own and its copy of every other node's, which is at most two
 `events.sync_interval`s late, one map lookup per hinted answer and never a
 store read (M25, M5). Absent means what every server did before the field existed: the
@@ -4474,7 +4477,13 @@ mock tells it; this repo proves it decides correctly in isolation; only here do
 
 The suite (`test/e2e/`, build tag `e2e`) is one ordered run of product claims —
 listed, each with what it proves, in `deploy/README.md` — and it ends on four
-assertions over everything before it: no uid issued twice, nothing leaked and
+assertions over everything before it. The host registers two fake extensions,
+an action handler and an identity sync, each calling only what Control handed
+its `Start`, and the suite drives them through a spool directory inside the
+container (`hoplock-control e2e-fake`), never through a route; the console's
+connectors federate to a test OIDC provider (`test/e2e/idp`), and one scenario
+breaks a proxy's event stream alone through a gate in front of the south-bound
+listener (`test/e2e/gate`). The four closing assertions are: no uid issued twice, nothing leaked and
 the standing accounts byte-identical, no `logging.gap` with `gap_cause:
 refused`, and `audit-verify` passing. The third is what keeps the suite honest
 since Hoplock/proxy#71: a record this server refuses no longer stalls the
@@ -4585,7 +4594,7 @@ One prompt = one PR = one phase (see `prompts/queued/`).
 | 0069 | A host's console reaches the shell | **Built, `v0.56.0`.** `server.Options.Console` (`server.Console`: `Patterns`, `Catalogue`, `Handler`; `daemon.Host.Console`) mounted through `north.Options.Consoles` under the host's own `/host-console/<provider>/`, every way it can be wrong — a pattern outside the prefix, a key equal to Control's or not `<provider>:<key>`, no pattern serving `locales/en.json`, no handler, no provider — refused before a file is read, by the mount's own checks run on a router nothing serves (`north.CheckConsoles`) against the build's real keys. The shell's page names the host and its catalogue's directory on `<html>` (`data-host`, `data-host-catalogue`) only when one is mounted, and is otherwise the build byte for byte; the shell loads the catalogue for the active locale, pseudolocalised under `en-XA`/`en-XB`, keeps only the host's keys, and provides it through `HostCatalogueContext`; Reports waits for it, names a report and its parameters in the host's words, and names the gap — every report by its code — when it cannot be loaded. The fixture host mounts a console naming `access-review` and its `scope`. Additive to `server` (M27, M15, M20, M21, M23) |
 | 0070 | A retention pass that deleted nothing is recorded too | **Built, `v0.57.0`.** A pass by instant that deletes nothing — the instant reaches no record past the stream's marker, or an archive holds it back entirely — writes an `operator.audit.retained` record in its own transaction (`audit.Emitter.RetainPrefix`): `operator.stream`, `operator.deleted` `0`, `after` the marker's `through_seq` or `0`, the marker's `through_hash`, `key` and `signature` when there is one and none of them when there is none, and with an archive `operator.held_by_archive` and `operator.archived_through_seq`; it writes no marker and no seal, and the answer is unchanged. The capture pass already recorded one that emptied nothing; a refused pass still records nothing. Sinks and the archive are handed the record, which explains no gap. The console's retention trail shows such a pass (`Deleted` `0`, held where held) and the answer says it is recorded either way; the browser checks substitute the held answer, and run the real pass only in `mutations`. 0057 found a fully held pass leaving no trace; the user ruled it is recorded (M8, M11, M23) |
 | 0071 | Every list through the data table | **Built, `v0.58.0`.** The seven tables a screen drew itself — the Deployment view's nodes, Fleet's algorithms levels and each build's profiles, a floor finding's targets and a ban's proxies, a policy replay's flips, the runbook's sessions — are `DataTable`, in the operator's density, and the three screen-local table styles are gone. The data table gained three members, in DESIGN.md §7: `rowData`, a row's own data attributes beside its `data-row` key, so every check keeps its selector (`tr[data-level]`, `tr[data-flip]`, …); `inset`, its form with no toolbar for a table set inside a card or a panel (in the gallery); and a column's `wrap`, for long values such as a node's version string. `ui/test/consistency.test.ts` allows one other `<table>`, the audit view's counts, a chart (M20, M23) |
-| 0072 | E2E scenarios through a test host's extensions | the 0061 scenarios its session did not reach, on 0061's topology: an inbound action ending a session and locking and unlocking its subject, the directory de-provisioning a person with a live session, two directories feeding one tenant and the groups they share, `ephemeral-user` refused outage-class when no uid block can be had, the fleet configuration round trip, and no cache hint while the event stream is unhealthy (M9, M11, M15, M18, M28) |
+| 0072 | E2E scenarios through a test host's extensions | **Built, `v0.59.0`.** Six scenarios added to 0061's ordered run, on its topology (§9): an inbound action ending a session with the handler's words or Control's, locking a subject (the vague deny, `explain` naming the lock and `action-handler:<provider>`, the held session ended) and unlocking it; the directory de-provisioning a person with a live session and a console session (Control's words on the terminal, `subject_deactivated` by `identity-sync:<provider>`, the console session refused, a new login `federation.subject_deactivated`); two directories feeding one tenant (two subjects for one `ExternalID`, each tied connector reaching its own, one deactivated beside the other, the shared group scoped away with no directory call and refused through the proxy); `ephemeral-user` refused outage-class when the uid range is exhausted, beside a working `brokered-key`; the fleet configuration round trip on what the real proxy reports; no cache hint while a proxy's stream is broken. `test/e2e/host` registers an `ext.ActionHandler` and an `ext.IdentitySync` driven by the suite through a spool directory in the container (its `e2e-fake` command), never a route; `test/e2e/idp` is the topology's OIDC provider and `test/e2e/gate` the broken event path, each a container. Found: nothing gives a directory-provisioned subject an SSH key (the suite writes it as `seed` would); the real proxy states its own uid range, which overrides `uids.range_*`; and a proxy without a stream is refused as `entry-not-live` rather than decided without a hint, because nothing reports a proxy's heartbeat (§5.4) (M9, M11, M15, M18, M28) |
 | 0073 | A host's screens in Control's shell | Control's shell loads a host's screen modules from its `/host-console/<provider>/`, under the shell's CSP, and lists them in the navigation, so Enterprise's screens are reached from the console rather than beside it; how a module declares its screens and their permissions, and the checks (DESIGN.md §10) a host's screens are held to over their own registry. Queued by 0069, which handed over the catalogue and left the screens (M27, M15, M20, M21, M23) |
 | 0074 | The relay-registration report | the contract re-vendored at `4.8.0` (`Hoplock/proxy#83`, `policy_version` still `6`) and `POST /v1/proxies/{proxy_id}/relay-registrations/report` served south-bound (§4, "Relay registrations"): authenticated as the configuration routes are, with `401` for another proxy's id, `404 not_enrolled` and `400` for a malformed set; each report the hub's replacement set through `ReplaceForUpstream`, never a heartbeat and never liveness; `report_after_seconds` a third of `fleet.relay_registration_ttl` and never `0`; the edge rule and the endpoint's answers in the conformance suite; the e2e topology's seeded registration and year-long TTL retired with the proxy pin moved, and a registration proven to drop by report and by age. Queued by the sync that followed `Hoplock/proxy#83` (M1, M6, M11, M22, M18, M23) |
 
