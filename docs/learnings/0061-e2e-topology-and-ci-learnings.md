@@ -7,7 +7,7 @@
 - **Pin:** `deploy/PROXY_REVISION` (`hoplock/proxy@97e97de`), separate from `contract/UPSTREAM`; `deploy/build.sh` refuses a proxy whose `api/control.yaml` differs from the vendored one. Bump: edit the pin, `make e2e`, one PR.
 - **govulncheck:** `make vulncheck`, `GOVULNCHECK_VERSION` v1.9.0 (v1.1.4 cannot load a go1.27 module). Red with no code change = a new advisory: upgrade, or a dated justification; never delete the job. Seen failing on a known-vulnerable pin in this PR's CI (Details).
 - **Found and fixed here:** the showcase join returned NOTHING against the real proxy — it records a blocked command as `policy_decision`/`command.policy`, and stamps `decision_id` only on the session's `authorize` record. Now both kinds, decision via that record (cache hits too), and `decision_id`+`grant_id` on each item (`internal/store/audit.go`).
-- **Upstream request raised:** the contract has no way for a proxy to report its relay registrations, so the seed writes one and `fleet.relay_registration_ttl: 8760h` keeps it believed. Queued in `prompts/upstream/queued/` (the PR names the file).
+- **Upstream request raised, and met:** the contract had no way for a proxy to report its relay registrations, so the seed writes one and `fleet.relay_registration_ttl: 8760h` keeps it believed. Hoplock/proxy#83 (contract 4.8.0) added the report. Serving it is PLAN §4, "Relay registrations", and is not queued yet.
 - **Deviation:** six scenarios moved to **0071** (queued last; no renumbering): the three needing a test host's fakes, uid-lease refusal, fleet config round trip, stream-unhealthy hints.
 - **NEXT:** 0071 adds fakes to `test/e2e/host` (never a route on this server's listeners); 0063 extends this topology with TLS. Known gaps: `deploy/README.md`, "What this topology cannot prove".
 
@@ -105,5 +105,7 @@ than one read, needs its `ready` to wait for every read it draws.
 ### Known gaps (the next prompts' seed)
 Multi-node event fan-out and HA, external anchoring for the audit chain,
 device posture, real scale and geo testing (PLAN §11), plus the two the
-topology found: relay registration reporting (upstream) and chain-leg session
-correlation.
+topology found: relay registration reporting and chain-leg session
+correlation. The first is met upstream: Hoplock/proxy#83 (contract 4.8.0) added
+the report. What is left of it is this server's side, which PLAN §4's "Relay
+registrations" specifies and no queued phase covers yet.

@@ -141,11 +141,14 @@ pin past a contract change needs the re-vendor first (`make contract-sync`).
 
 ## What this topology cannot prove
 
-- **A relay registration's liveness.** The contract has no way for a proxy to
-  tell this server which registrations it holds, so the seed writes the one
-  registration and `fleet.relay_registration_ttl` is a year. A registration
-  that drops is invisible to routing until that TTL, and a real deployment has
-  no way to keep one believed at all. Raised upstream by this phase's PR.
+- **A relay registration's liveness.** The contract has carried a report of
+  the registrations a proxy holds since Hoplock/proxy#83 (4.8.0). This server
+  does not serve it yet, and the vendored contract and the pinned proxy both
+  predate it. So the seed writes the one registration, and
+  `fleet.relay_registration_ttl` is a year. A registration that drops is
+  invisible to routing until that TTL. Until this server serves the report, a
+  real deployment has no way to keep a registration believed at all. Retiring
+  this bullet, the seed row and the TTL is PLAN §4, "Relay registrations".
 - **Which session a chain leg belongs to.** The inner proxy mints its own
   session id for its leg; `explain` on the id the user quotes shows the edge
   leg only, and the inner leg is found by subject, target and time.

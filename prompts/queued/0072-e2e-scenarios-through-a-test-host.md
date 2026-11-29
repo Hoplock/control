@@ -92,8 +92,13 @@ Each as 0061's prompt words it, added to `TestTopology`'s ordered run:
 ## Out of scope
 - Anything 0061 already proves; its scenarios stay as they are.
 - The relay-registration gap 0061 raised upstream (`deploy/README.md`, "What
-  this topology cannot prove"): a contract change in `hoplock/proxy`, then the
-  phase that re-vendors it.
+  this topology cannot prove"). Its contract change has landed
+  (`Hoplock/proxy#83`, `4.8.0`). What remains belongs to the phase PLAN §4's
+  "Relay registrations" specifies, which is not queued: the re-vendor, serving
+  the report, and retiring the seeded registration along with its scenarios.
+  Keep `deploy/PROXY_REVISION` where it is. A pin past `Hoplock/proxy#83`
+  needs the `4.8.0` re-vendor first (`deploy/README.md`, "Moving the pin"),
+  and that re-vendor brings in an endpoint this phase does not serve.
 
 ## Acceptance criteria
 - The six scenarios pass locally and in CI's `e2e` job, inside the suite's
