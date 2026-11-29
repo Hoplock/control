@@ -26,6 +26,24 @@ What a release is, when one is cut, and what its number promises is decision
 
 ## Unreleased
 
+## v0.59.0
+
+Phase 0072, the end-to-end scenarios driven through a test host's extensions
+(M9, M11, M15, M28). No public package changed (`ext/` and `server/` are
+untouched), the vendored contract is untouched, the north-bound API's routes,
+answers and version are unchanged, there is no migration, and nothing the
+`hoplock-control` binary does has changed.
+
+- **The end-to-end topology in the module's tree grows.** `deploy/` gains a
+  test OIDC provider (`idp`) and, for one scenario, a gate in front of the
+  south-bound listener (`control-gate`, profile `gate`); `deploy/build.sh`
+  builds both from `test/e2e/`, under the `e2e` tag; `deploy/gen-material.sh`
+  generates three more user keys and names `control-gate` on the listeners'
+  certificate. The e2e test host (`test/e2e/host`) registers an action handler
+  and an identity sync, and adds one command, `e2e-fake`, through which the
+  suite drives them. None of it is built by `go build ./...` or reachable from
+  the binary.
+
 ## v0.58.0
 
 Phase 0071, every list through the data table (M20, M23). No public package

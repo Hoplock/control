@@ -38,6 +38,14 @@ func TestTopology(t *testing.T) {
 	t.Run("declared_algorithm_profiles", testDeclaredProfiles)
 	t.Run("wire_posture", testWirePosture)
 	t.Run("algorithm_floor", testAlgorithmFloor)
+	// Phase 0072: the scenarios a test host's fakes drive, and the three that
+	// need a second configuration or real waiting.
+	t.Run("inbound_action", testInboundAction)
+	t.Run("directory_deprovisions", testDirectoryDeprovisions)
+	t.Run("two_directories", testTwoDirectories)
+	t.Run("uid_lease_refused", func(t *testing.T) { testUIDLeaseRefused(t, uids) })
+	t.Run("fleet_config_round_trip", testFleetConfigRoundTrip)
+	t.Run("stream_unhealthy_no_hint", testStreamUnhealthyNoHint)
 
 	// The suite's closing claims, over everything above.
 	t.Run("no_uid_issued_twice", func(t *testing.T) { uids.assertStrictlyIncreasing(t) })

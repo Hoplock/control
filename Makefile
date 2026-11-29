@@ -166,13 +166,14 @@ e2e-build:
 # with `go test -tags e2e -count=1 -v -run 'TestTopology/<name>' ./test/e2e/`.
 e2e-up: e2e-build
 	./deploy/gen-material.sh
+	$(E2E_COMPOSE) --profile gate build control-gate
 	$(E2E_COMPOSE) up -d --build --wait --wait-timeout 180 \
-	    control proxy-edge proxy-relay target target-zone client
+	    control proxy-edge proxy-relay target target-zone client idp
 
 ## e2e-down: stop the topology and remove everything it generated.
 e2e-down:
-	-$(E2E_COMPOSE) down -v --remove-orphans
-	rm -rf deploy/keys deploy/control/seed.yaml deploy/.env
+	-$(E2E_COMPOSE) --profile gate --profile probe down -v --remove-orphans
+	rm -rf deploy/keys deploy/control/seed.yaml deploy/.env deploy/control/control.e2e-*.yaml deploy/proxy/proxy-edge.e2e-*.yaml
 
 ## vulncheck: report any known vulnerability reachable from this module.
 #

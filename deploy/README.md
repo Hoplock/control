@@ -16,6 +16,9 @@ go test -tags e2e -count=1 -v -run 'TestTopology/multi_hop' ./test/e2e/
 make e2e-down   # stop it and delete everything it generated
 ```
 
+The topology's own OIDC provider answers on `http://127.0.0.1:18090` while it
+is up (`idp`, below).
+
 You need Docker with the compose plugin, Go, `git`, `ssh-keygen` and `openssl`.
 `deploy/build.sh` fetches the proxy at the pinned commit into `deploy/.proxy/`;
 set `HOPLOCK_PROXY_SRC=<checkout>` to build from a checkout you already have
@@ -47,6 +50,8 @@ default, `debian:stable-slim`.
 | `target-zone` | the same image as `zone-host`, inside the protected zone | `zone` |
 | `client` | the OpenSSH client every scenario runs | `edge` |
 | `probe` | the client image, run by `wire_posture` for one TLS handshake at a time (`compose run --rm probe`); profile `probe`, so `make e2e-up` never starts it | `south-edge` |
+| `idp` | the OIDC provider the console's connectors federate to (`test/e2e/idp`): discovery, keys and token endpoint at `http://idp:8090` for this server, its authorization endpoint on the host's `127.0.0.1:18090` for the suite, which is the browser; it signs in the people in `idp/users.json` by the login hint | `north` |
+| `control-gate` | a reverse proxy in front of `control:8080` that passes every south-bound call through except the one opening a proxy's revocation stream (`test/e2e/gate`); profile `gate`, started and removed by `stream_unhealthy_no_hint` alone | `south-edge` |
 
 Every network but `north` is `internal`. The client is not on `core`, so a
 target is reachable only through a proxy; `proxy-edge` is not on `zone`, so a
@@ -84,6 +89,28 @@ and a classical-only client still served. The proxies trust the CA through
 `SSL_CERT_FILE` (`compose.yaml`), which Go reads on Linux, so nothing on the
 proxy is configured for it, and their `base_url` is `https://control:8080`.
 
+## The test host's fakes, and how the suite drives them
+
+`test/e2e/host` registers two fake extensions in its registry, as a host
+registers its own (M15): an `ext.ActionHandler` (`hoplock/e2e-soar`) whose only
+job is to call the executor its `Start` was handed, and an `ext.IdentitySync`
+(`hoplock/e2e-directory`) whose only job is to call the sink its `Start` was
+handed. The suite drives them through a **spool directory inside the control
+container** (`/var/lib/hoplock-e2e/spool`): it runs the host binary's one
+extra command there,
+
+```
+echo '{"action":{"kind":"lock_subject","action_id":"…","subject_id":"carol@e2e.example"}}' |
+  docker compose -f deploy/compose.yaml exec -T control hoplock-control e2e-fake execute
+```
+
+which writes a request file, waits for the answer the running server's fake
+writes beside it, and prints it (`{"result":…}` or `{"error_kind":…}`). The
+other operations are `upsert_subject`, `upsert_group`, `deactivate_subject`
+and `delete_group`, each the sink call of that name. The channel binds no
+port, adds no route to either listener, is reachable only by whoever can exec
+into the container, and exists only in this binary, built under the `e2e` tag.
+
 ## Seed and fixtures
 
 `gen-material.sh` generates every key into `deploy/keys/` — the listeners'
@@ -95,7 +122,18 @@ database-direct bootstrap (0019): four subjects (`alice` sre, `bob` contractor,
 graph with each proxy's chain identity, one south-bound token per proxy (M22),
 one operator API token, and `control/policy.yaml`, one rule per scenario,
 each saying which. `control/control.yaml` is the server's configuration;
-`proxy/*.yaml` the proxies'.
+`proxy/*.yaml` the proxies'. `control/connectors/*.json` are the two OIDC
+connectors' documents (public clients: no secret), which the directory
+scenarios write with `identity connector-put --directory-claim ext_id
+--directory-source <corp|lab>` once the sync has provisioned that source.
+`dave`, `erin` and `frank` are not in the seed: the sync provisions them, and
+the scenario then registers each one's key (below, "What this topology cannot
+prove").
+
+Two scenarios restart a component under a second configuration, which they
+write next to the first from it — `proxy/proxy-edge.e2e-*.yaml` — and select
+with `E2E_PROXY_EDGE_CONFIG` (and `E2E_CONTROL_CONFIG` for this server) when
+they recreate the service; `make e2e-down` deletes them.
 
 ## The scenarios (`test/e2e/`)
 
@@ -121,14 +159,34 @@ the uid assertion spans all of them.
 | `declared_algorithm_profiles` | the recorded declaration names every contract profile, every axis non-empty (Hoplock/proxy#72) |
 | `wire_posture` | north negotiates `X25519MLKEM768` (from `ConnectionState.CurveID`), still serves a classical-only client, and answers no plaintext; south negotiates `X25519MLKEM768` with the probe and refuses an `X25519`-only handshake, logging why; each listener's start-up line states its posture (M29) |
 | `algorithm_floor` | `pq-hybrid-kex` met on the default sshd, the stored negotiated record naming `mlkem768x25519-sha256` beside the floor; an outage, never a deny, with `target.algorithm_policy_unmet` (`key_exchange`, cause `floor`) and nothing provisioned, against the classical sshd and the `sntrup761`-only one; no floor connects to both on `curve25519-sha256`; each sshd's key-exchange observation stored by host and port, beside the host's rungs (Hoplock/proxy#69) |
+| `inbound_action` | the handler's `kill_session` ends carol's real session with its `ReasonText` on her terminal, and with Control's words when it gives none; `lock_subject` ends the session she still held and refuses the next with the vague message, `explain` naming `subject_locked`, `action-handler:hoplock/e2e-soar`, the action id and the external reference; `unlock_subject` lets her back in; each act recorded with the handler as actor (0039, M28) |
+| `directory_deprovisions` | the sync provisions dave ahead of any login; he holds a real session and a console session through the connector tied to his directory; `DeactivateSubject` ends the session with Control's words, never the directory's code, refuses the next with the vague message (`explain`: `subject_deactivated`, `identity-sync:hoplock/e2e-directory`, the source), stops the console session and refuses a new login `federation.subject_deactivated`; the deactivation and its revocations recorded with the sync as actor (0040, M28) |
+| `two_directories` | one `ExternalID` in two sources is two subjects, each reached by a console login through its own source's connector; deactivating one ends that person's session and leaves the other's open and authorizing; each gets its own directory's `admins` and both the shared group; scoping the shared entry to one directory, with no directory call after it, waits for `stale_directory_subjects` to reach zero and is refused through the proxy, with `operator.claim_mapping.applied` recorded and the decision's subject carrying `directory_source` (0042, 0043) |
+| `uid_lease_refused` | with the uid range exhausted, `ephemeral-user` is an outage with a session id after an allow, never "access denied"; `brokered-key` beside it succeeds; once the range is back the next uid is above every earlier one (M11) |
+| `fleet_config_round_trip` | a live setting reported `applied`; a startup-only one `pending_restart` naming it, not caught up, then `applied` after a restart; a document published while the proxy was stopped fetched on its next stream connect; a session mid-rollout succeeds (proxy D18) |
+| `stream_unhealthy_no_hint` | with only proxy-edge's event stream broken, no decision carries a hint and every connection is an outage, never a deny; with the stream back the hint is back (M9, M11; and see below) |
 | `no_uid_issued_twice` | every uid the run produced, strictly increasing per target |
 | `nothing_leaked` | no ephemeral account or home survives; the standing accounts are byte-identical |
 | `no_refused_gap` | no `logging.gap` with `gap_cause: refused`: nothing the real proxy emitted was refused |
 | `audit_chain_verifies` | `audit-verify` over every stream after the run |
 
-The scenarios that need a test host's fake extensions — an inbound action, the
-directory's de-provisioning, two directories — and the uid-lease refusal, the
-fleet configuration round trip and the stream-unhealthy hint are phase 0072.
+Three things the phase-0072 rows prove differently from how their claims were
+first written, each because the real proxy or this server does something else:
+
+- **The uid range is exhausted from the proxy's side.** The real proxy states
+  its own range on every lease (2000000–2999999 when its file names none), and
+  a stated range overrides this server's `uids.range_*`, so a narrower
+  configuration of this server changes nothing a real proxy sees.
+  `uid_lease_refused` recreates proxy-edge with a range topped at the last uid
+  issued.
+- **A startup-only setting is published at a value the proxy does not run.**
+  The real proxy reports one equal to its running value `applied`, since
+  nothing needs a restart; so `fleet_config_round_trip` publishes
+  `logging.batch_size: 16` against a bootstrap of 8, as the proxy's own
+  scenario does, and its last step (the empty document, fetched on reconnect)
+  puts the bootstrap values back.
+- **A proxy with no stream is not decided without a hint; it is not decided.**
+  Below.
 
 ## The proxy pin
 
@@ -146,6 +204,20 @@ pin past a contract change needs the re-vendor first (`make contract-sync`).
   registration and `fleet.relay_registration_ttl` is a year. A registration
   that drops is invisible to routing until that TTL, and a real deployment has
   no way to keep one believed at all. Raised upstream by this phase's PR.
+- **A directory-provisioned person's SSH key.** Nothing in Control gives a
+  subject the sync provisioned a key: `subject_keys` has one writer, `seed`,
+  which upserts the subject row too and would overwrite what the directory
+  wrote. The directory scenarios write each person's key into the store as
+  `seed` does, once the sync has provisioned them. In a real deployment such a
+  person can sign in to the console and cannot open a session.
+- **A proxy decided without a hint.** PLAN §5.4 says a proxy whose event
+  stream is unhealthy is answered without a cache hint. But a proxy is live
+  only while it holds its stream — the contract has no proxy heartbeat, so
+  `fleet.Registry.Heartbeat` has no production caller — and the router refuses
+  an entry proxy that is not live (`entry-not-live`). So with its stream down
+  every authorize from it is an outage, and `stream_unhealthy_no_hint` proves
+  the invariant that survives (no hint, never a deny), not that every
+  connection is re-decided.
 - **Which session a chain leg belongs to.** The inner proxy mints its own
   session id for its leg; `explain` on the id the user quotes shows the edge
   leg only, and the inner leg is found by subject, target and time.
