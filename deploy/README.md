@@ -147,8 +147,8 @@ pin past a contract change needs the re-vendor first (`make contract-sync`).
   predate it. So the seed writes the one registration, and
   `fleet.relay_registration_ttl` is a year. A registration that drops is
   invisible to routing until that TTL. Until this server serves the report, a
-  real deployment has no way to keep a registration believed at all. Retiring
-  this bullet, the seed row and the TTL is PLAN §4, "Relay registrations".
+  real deployment has no way to keep a registration believed at all. Phase
+  0074 serves the report and retires this bullet, the seed row and the TTL.
 - **Which session a chain leg belongs to.** The inner proxy mints its own
   session id for its leg; `explain` on the id the user quotes shows the edge
   leg only, and the inner leg is found by subject, target and time.
