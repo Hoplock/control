@@ -327,6 +327,17 @@ text are held to 4.5:1 on both, in both themes (§10.2).
   never from inside `/console/`. A link from one console to the other names
   the other's prefix. A deep link is part of the console's surface: it is
   stable, and renaming one is a change someone notices.
+- **A host's screens are in the same shell** (0073): listed in the navigation
+  after Control's own, set apart by a rule, each offered only to an operator
+  holding the permission its manifest entry names, and rendered in the same
+  content column with the same chrome. A deep link to one is Control's page,
+  which the host's own history fallback serves (`server.ServeShell`), so it
+  opens as a deep link to Control's screen does and comes back to it after a
+  sign-in. What the shell cannot show of a host's is the host's, said as such:
+  a manifest that could not be loaded or an entry it refused is a gap named
+  in the navigation, and a module that did not load, exported nothing or
+  threw is the screen's error state naming the host — never Control's
+  outage, never an error page in place of the shell.
 
 ---
 
@@ -490,7 +501,10 @@ rather than guessing.
 The inventory the component set ships (0050; the timeline and the time range
 picker with 0051, the diff view with 0053), each with **every** state designed
 — default, hover, focus-visible, active, disabled, loading, error, empty, and
-both themes:
+both themes. A host's screens build from this set and no other (M20): the
+shell hands it to each one at runtime, with Control's React, in the kit
+(`ui/src/host/kit.ts`, 0073), so a host's build carries none of it and there
+is one design, one status vocabulary and one React on the page:
 
 **Primitives** — button (primary, secondary, ghost, danger), button link (a
 console link set as a primary or secondary button, for going somewhere rather
@@ -769,6 +783,15 @@ the same reason.
   names, and every name falls back to its code. It is never an error page.
   With no host console the page names none and nothing is requested under
   `/host-console/`.
+- **A host's own screens say everything through the same machinery** (0073).
+  Their words are the host's catalogue's, formatted as Control's are — an
+  ICU message may take arguments where the host's screen passes them, and
+  Control still passes none where it names something of the host's — and
+  every date, number and list goes through Control's helpers, handed over in
+  the kit. A screen waits for the catalogue as for its module, and one that
+  cannot be loaded is a gap named above the screen, every word its key. A
+  screen's navigation entry is named by its key in the host's catalogue, and
+  by that key, set apart, where the catalogue names none.
 - **Every user-visible string comes from a catalogue**, keyed by a stable id. No
   literal in a component, and nothing user-visible baked into an image or a
   sprite — text in an SVG is text.
@@ -890,7 +913,12 @@ checks 1, 2 and 9; 0050 the browser checks 3–8; 0060 the consistency checks,
 Checks 3–8 run in CI as `console-e2e`, one job per rule, over **one
 registry of screens** (`ui/e2e/screens.ts`), against a real server on a seeded
 database (`ui/e2e/fixture/`; the server is the fixture host, Control with one
-registered identity sync, so a directory's subjects are real): a screen is
+registered identity sync, so a directory's subjects are real). A host's
+screen is held to every check there too: the fixture host's console offers
+one (`host-reviews`, by its deep link), so the shell's loading, refusal and
+error states for a host's screen and its navigation entry are in the
+baseline; and a host holds its own screens to the same checks over a
+registry of its own, run against its own binary. A screen is
 checked by registering it — its
 path, how it is ready, how its loading, empty, error and partial states are
 made (an API answer substituted in the browser — a fixed answer, a request
