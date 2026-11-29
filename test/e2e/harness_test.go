@@ -109,6 +109,22 @@ func runE(stdin, name string, args ...string) (result, error) {
 	return r, err
 }
 
+// runEnv is runE with env (NAME=value) added to this process's environment.
+func runEnv(env []string, name string, args ...string) (result, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = deployDir()
+	cmd.Env = append(os.Environ(), env...)
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err := cmd.Run()
+	r := result{stdout: out.String(), stderr: errb.String()}
+	if ee, ok := err.(*exec.ExitError); ok {
+		r.code = ee.ExitCode()
+		err = nil
+	}
+	return r, err
+}
+
 func run(t *testing.T, stdin, name string, args ...string) result {
 	t.Helper()
 	r, err := runE(stdin, name, args...)

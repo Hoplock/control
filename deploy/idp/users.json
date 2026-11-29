@@ -1,0 +1,22 @@
+{
+  "users": {
+    "dave": {
+      "sub": "idp-dave",
+      "claims": {
+        "preferred_username": "dave",
+        "name": "Dave (corp)",
+        "email": "dave@corp.e2e.example",
+        "ext_id": "00u-dave"
+      }
+    },
+    "shared": {
+      "sub": "idp-shared",
+      "claims": {
+        "preferred_username": "erin",
+        "name": "The person both directories call 00u-shared",
+        "email": "erin@corp.e2e.example",
+        "ext_id": "00u-shared"
+      }
+    }
+  }
+}

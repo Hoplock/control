@@ -25,6 +25,13 @@ gen() {
 #   carol  sre: the lock scenario's subject, so a lock never strands alice
 #   svc    automation: restricted exec
 for who in alice bob carol svc; do gen "user_$who"; done
+# People the directory scenarios provision through the test host's identity
+# sync (phase 0072), so they are NOT in the seed: dave is de-provisioned with a
+# live session; erin and frank are the two people two directories both call
+# 00u-shared. Nothing in Control gives a provisioned subject an SSH key, so the
+# scenario registers each key once the sync has provisioned its subject
+# (deploy/README.md, "What this topology cannot prove").
+for who in dave erin frank; do gen "user_$who"; done
 
 # The proxies: an SSH host key each, and a chain identity each (PLAN §4). The
 # chain identity is what the inner proxy authenticates with at /v1/auth/cert as
@@ -53,6 +60,9 @@ sed 's/ hoplock-e2e-chain_proxy_relay$/ proxy-relay/' \
 # and for 127.0.0.1, where the suite reaches the north-bound listener. The
 # proxies trust the CA through SSL_CERT_FILE (deploy/compose.yaml), which the Go
 # standard library reads on Linux, so nothing on the proxy is configured for it.
+# It also names control-gate, the stream-unhealthy scenario's gate in front of
+# the south-bound listener (test/e2e/gate), which serves this same certificate
+# so a proxy pointed at it verifies it as it verifies this server.
 # The CA's private half is deleted as soon as the certificate is signed: nothing
 # in the run signs anything else with it.
 tls=$(mktemp -d)
@@ -71,7 +81,7 @@ subjectKeyIdentifier = hash
 basicConstraints = critical,CA:FALSE
 keyUsage = critical,digitalSignature
 extendedKeyUsage = serverAuth
-subjectAltName = DNS:control,DNS:localhost,IP:127.0.0.1
+subjectAltName = DNS:control,DNS:control-gate,DNS:localhost,IP:127.0.0.1
 authorityKeyIdentifier = keyid
 CNF
 openssl req -x509 -config "$tls/openssl.cnf" -extensions ca -days 7 -nodes \

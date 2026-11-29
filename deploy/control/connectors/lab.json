@@ -1,0 +1,6 @@
+{
+  "issuer": "http://idp:8090",
+  "client_id": "hoplock-control-lab",
+  "redirect_uri": "https://127.0.0.1:18081/api/v1/session/federated/lab/callback",
+  "scopes": ["email"]
+}
