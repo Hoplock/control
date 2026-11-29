@@ -328,9 +328,30 @@ func testStreamUnhealthyNoHint(t *testing.T) {
 		t.Fatalf("the gate refused no event stream:\n%s", logs.output())
 	}
 
-	// No hint, and no deny: every connection is told it is an outage.
+	// The fleet view above reads the store, but the decision path routes from
+	// a graph it holds for up to decision.DefaultRefreshInterval (5s;
+	// internal/decision/graph.go). So for a few seconds after the view says
+	// proxy-edge is not live, authorize can still route through it and the
+	// connection succeeds. That is what failed main at 476b63b and
+	// control#198: the stream dropped at 22:03:18.3, the view agreed at
+	// 22:03:19.1, and a connection at 22:03:19.3 was decided from the held
+	// graph. So wait for the decision path as well, until a connection is
+	// told it is an outage. Every connection in that window is still held to
+	// what this scenario is about: no hint without a stream, and never a deny.
 	northPost(t, "/revocations", map[string]any{"type": "cache_invalidate", "all": true},
 		http.StatusOK, http.StatusAccepted)
+	waitFor(t, 30*time.Second, "the decision path to stop routing through proxy-edge", func() bool {
+		r := ssh(t, session{who: "alice", target: "cached", command: "true"})
+		wantNotContains(t, r, "a connection while the held graph catches up", textDenied)
+		if sid := sessionIDOf(t, r); decided(t, sid) {
+			if hint := cacheKeyOf(t, sid); hint != "" {
+				t.Fatalf("with the stream unhealthy, %s was issued the hint %s", sid, hint)
+			}
+		}
+		return strings.Contains(r.output(), textOutage)
+	})
+
+	// No hint, and no deny: every connection is told it is an outage.
 	for i := 0; i < 3; i++ {
 		r := ssh(t, session{who: "alice", target: "cached", command: "true"})
 		wantContains(t, r, "a connection with the stream unhealthy", textOutage)
