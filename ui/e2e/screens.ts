@@ -1047,7 +1047,16 @@ export const HOST_ROOT = `/host-console/${FIXTURE_HOST}/`;
 export const HOST_SCREENS = `${HOST_ROOT}screens.json`;
 export const REVIEWS = `${HOST_ROOT}reviews`;
 export const REVIEWS_MODULE = `${HOST_ROOT}screens/reviews.js`;
-const reviewsReady = (page: Page) => main(page).locator('[data-host-screen-state=ok] [data-state=partial] tr[data-review="access-review"]').waitFor();
+/**
+ * Ready as whichever role opens it — the RBAC harness opens every entry as
+ * every role: the listed reviews for a holder of grant:approve, the refusal
+ * for anyone else.
+ */
+const reviewsReady = (page: Page) =>
+  main(page)
+    .locator('[data-host-screen-state=ok] [data-state=partial] tr[data-review="access-review"], [data-host-screen-state=refused] [data-error-code="forbidden"]')
+    .first()
+    .waitFor();
 
 const HOST_SCREEN_ENTRIES: E2EScreen[] = [
   {
@@ -1078,7 +1087,7 @@ const HOST_SCREEN_ENTRIES: E2EScreen[] = [
     role: "auditor",
     path: REVIEWS,
     densities: false,
-    ready: (page) => main(page).locator('[data-host-screen-state=refused] [data-error-code="forbidden"]').waitFor(),
+    ready: reviewsReady,
     states: {},
   },
 ];
