@@ -240,7 +240,25 @@ func TestTheShellNamesAHostOnlyWhenOneIsMounted(t *testing.T) {
 		t.Fatalf("naming the host changed more than <html>:\n%s", hosted)
 	}
 
+	// A host that offers screens is named with its manifest's URL beside
+	// its catalogue's (0073), and only then.
+	host.Screens = north.HostScreensManifest(provider)
+	screens := serve(t, mustNew(t, console.Options{Host: host}), "GET", "/console/", nil).Body.Bytes()
+	wantScreens := `data-host-catalogue="/host-console/hoplock/enterprise/locales/" data-host-screens="/host-console/hoplock/enterprise/screens.json">`
+	if !bytes.Contains(screens, []byte(wantScreens)) {
+		t.Fatalf("the shell does not name the host's manifest as %s:\n%s", wantScreens, screens)
+	}
+	if bytes.Contains(hosted, []byte("data-host-screens")) {
+		t.Fatal("a host that offers no screens is named with a manifest")
+	}
+
 	for name, h := range map[string]console.Host{
+		"a manifest and no host":                 {Screens: north.HostScreensManifest(provider)},
+		"a relative manifest":                    {Provider: provider, Catalogue: north.HostCatalogueDir(provider), Screens: "screens.json"},
+		"a manifest directory":                   {Provider: provider, Catalogue: north.HostCatalogueDir(provider), Screens: north.HostConsoleRoot(provider)},
+		"a manifest on another origin":           {Provider: provider, Catalogue: north.HostCatalogueDir(provider), Screens: "//cdn.example.com/screens.json"},
+		"a manifest climbing":                    {Provider: provider, Catalogue: north.HostCatalogueDir(provider), Screens: "/host-console/hoplock/enterprise/../../x.json"},
+		"a manifest with a query":                {Provider: provider, Catalogue: north.HostCatalogueDir(provider), Screens: north.HostScreensManifest(provider) + "?v=1"},
 		"no provider":                            {Catalogue: north.HostCatalogueDir(provider)},
 		"no catalogue":                           {Provider: provider},
 		"a relative catalogue":                   {Provider: provider, Catalogue: "host-console/hoplock/enterprise/locales/"},
@@ -252,6 +270,31 @@ func TestTheShellNamesAHostOnlyWhenOneIsMounted(t *testing.T) {
 		if _, err := console.New(console.Options{Host: h}); err == nil {
 			t.Errorf("%s: accepted %+v", name, h)
 		}
+	}
+}
+
+// The shell alone is the page whatever the path — what a host's fallback
+// answers a deep link to one of its screens with (0073) — served as the
+// shell is, with its policy, and to GET and HEAD only.
+func TestTheShellAloneIsThePageAtAnyPath(t *testing.T) {
+	c := mustNew(t, console.Options{Stripe: "orange"})
+	want := serve(t, c, "GET", "/console/", nil)
+	for _, path := range []string{"/host-console/hoplock/enterprise/approvals", "/host-console/hoplock/enterprise/approvals/42", "/console/assets/missing.js"} {
+		rec := httptest.NewRecorder()
+		c.Shell().ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), want.Body.Bytes()) {
+			t.Errorf("%s answered %d, want the shell", path, rec.Code)
+		}
+		for _, h := range []string{"Content-Type", "Content-Security-Policy", "X-Frame-Options", "Cache-Control", "ETag"} {
+			if rec.Header().Get(h) != want.Header().Get(h) {
+				t.Errorf("%s: %s is %q, want the shell's %q", path, h, rec.Header().Get(h), want.Header().Get(h))
+			}
+		}
+	}
+	rec := httptest.NewRecorder()
+	c.Shell().ServeHTTP(rec, httptest.NewRequest("DELETE", "/host-console/hoplock/enterprise/approvals", nil))
+	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
+		t.Errorf("DELETE answered %d, Allow %q", rec.Code, rec.Header().Get("Allow"))
 	}
 }
 

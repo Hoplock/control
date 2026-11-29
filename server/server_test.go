@@ -181,8 +181,14 @@ var hostCatalogue = map[string]string{
 	hostProvider + ":reports.example.com/pack.access-review": "Access review",
 }
 
+// hostManifest is the test host's manifest of screens (0073).
+const hostManifest = `{"screens":[{"path":"` + hostConsoleRoot + `approvals","nav":"` + hostProvider + `:nav.approvals",` +
+	`"permission":"grant:approve","module":"` + hostConsoleRoot + `assets/approvals.js"}]}`
+
 // hostConsole is the test host's console, shaped as a single-page app is:
-// its index, its assets, its catalogue and a history fallback.
+// its index, its assets, its catalogue, the manifest of the screens it
+// offers in Control's shell, and a history fallback that answers a deep link
+// to one of them with Control's shell (0073).
 func hostConsole() *server.Console {
 	keys := make([]string, 0, len(hostCatalogue))
 	for k := range hostCatalogue {
@@ -196,14 +202,21 @@ func hostConsole() *server.Console {
 			hostConsoleRoot + "{path...}",
 		},
 		Catalogue: keys,
+		Screens:   true,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == hostConsoleRoot+"locales/en.json" {
+			switch rest := strings.TrimPrefix(r.URL.Path, hostConsoleRoot); {
+			case rest == "locales/en.json":
 				w.Header().Set("Content-Type", "application/json")
 				_ = json.NewEncoder(w).Encode(hostCatalogue)
-				return
+			case rest == "screens.json":
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, hostManifest)
+			case strings.HasPrefix(rest, "approvals"):
+				server.ServeShell(w, r)
+			default:
+				w.Header().Set("Content-Type", "text/html")
+				_, _ = io.WriteString(w, "<!doctype html><title>the host's console</title>")
 			}
-			w.Header().Set("Content-Type", "text/html")
-			_, _ = io.WriteString(w, "<!doctype html><title>the host's console</title>")
 		}),
 	}
 }
@@ -364,11 +377,25 @@ func TestAHostStartsWithItsExtensionItsSectionAndItsRoutes(t *testing.T) {
 		served[hostProvider+":reports.example.com/pack.access-review"] != "Access review" {
 		t.Errorf("the host's catalogue answered %d %v (%v)", resp.StatusCode, served, err)
 	}
-	for _, path := range []string{hostConsoleRoot, hostConsoleRoot + "approvals/42"} {
+	resp = get(t, base+hostConsoleRoot, "")
+	if body, _ := io.ReadAll(resp.Body); resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "the host's console") {
+		t.Errorf("%s answered %d %q, want the host's console", hostConsoleRoot, resp.StatusCode, body)
+	}
+	resp = get(t, base+hostConsoleRoot+"screens.json", "")
+	if body, _ := io.ReadAll(resp.Body); resp.StatusCode != http.StatusOK || string(body) != hostManifest {
+		t.Errorf("the host's manifest answered %d %q", resp.StatusCode, body)
+	}
+	// A deep link to one of the host's screens is Control's page, handed
+	// over by the host's fallback, naming the host's manifest (0073).
+	for _, path := range []string{hostConsoleRoot + "approvals", hostConsoleRoot + "approvals/42"} {
 		resp := get(t, base+path, "")
 		body, _ := io.ReadAll(resp.Body)
-		if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "the host's console") {
-			t.Errorf("%s answered %d %q, want the host's console", path, resp.StatusCode, body)
+		if want := `data-host-screens="` + hostConsoleRoot + `screens.json"`; resp.StatusCode != http.StatusOK ||
+			!strings.Contains(string(body), `<div id="root">`) || !strings.Contains(string(body), want) {
+			t.Errorf("%s answered %d %q, want Control's shell naming %s", path, resp.StatusCode, body, want)
+		}
+		if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") {
+			t.Errorf("%s was served without the shell's policy: %q", path, csp)
 		}
 	}
 	for _, path := range []string{
@@ -518,13 +545,16 @@ func TestAHostThatCannotStartIsRefusedAtOnce(t *testing.T) {
 		"a console and no provider": func(o *server.Options) {
 			*o = server.Options{Console: hostConsole()}
 		},
-		"a console pattern outside its prefix":      func(o *server.Options) { o.Console.Patterns[0] = "/console/enterprise/" },
-		"a console pattern under another host":      func(o *server.Options) { o.Console.Patterns[0] = "/host-console/other/host/" },
-		"a console pattern at the root":             func(o *server.Options) { o.Console.Patterns[0] = "/{path...}" },
-		"a console pattern under the host's API":    func(o *server.Options) { o.Console.Patterns[0] = "/api/v1/hosts/" + hostProvider + "/screens/" },
-		"a console pattern climbing out":            func(o *server.Options) { o.Console.Patterns[0] = hostConsoleRoot + "../../../console/x" },
-		"a console pattern with a method":           func(o *server.Options) { o.Console.Patterns[0] = "GET " + hostConsoleRoot },
-		"a console that serves no catalogue":        func(o *server.Options) { o.Console.Patterns = o.Console.Patterns[:2] },
+		"a console pattern outside its prefix":   func(o *server.Options) { o.Console.Patterns[0] = "/console/enterprise/" },
+		"a console pattern under another host":   func(o *server.Options) { o.Console.Patterns[0] = "/host-console/other/host/" },
+		"a console pattern at the root":          func(o *server.Options) { o.Console.Patterns[0] = "/{path...}" },
+		"a console pattern under the host's API": func(o *server.Options) { o.Console.Patterns[0] = "/api/v1/hosts/" + hostProvider + "/screens/" },
+		"a console pattern climbing out":         func(o *server.Options) { o.Console.Patterns[0] = hostConsoleRoot + "../../../console/x" },
+		"a console pattern with a method":        func(o *server.Options) { o.Console.Patterns[0] = "GET " + hostConsoleRoot },
+		"a console that serves no catalogue":     func(o *server.Options) { o.Console.Patterns = o.Console.Patterns[:2] },
+		"a console that offers screens and serves no manifest": func(o *server.Options) {
+			o.Console.Patterns = []string{hostConsoleRoot + "{$}", hostConsoleRoot + "locales/en.json"}
+		},
 		"a console with no handler":                 func(o *server.Options) { o.Console.Handler = nil },
 		"a console that mounts nothing":             func(o *server.Options) { o.Console.Patterns = nil },
 		"a catalogue key equal to Control's":        func(o *server.Options) { o.Console.Catalogue = []string{"reports.title"} },

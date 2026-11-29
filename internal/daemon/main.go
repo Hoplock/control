@@ -63,6 +63,9 @@ type HostConsole struct {
 	// Catalogue is every key the host's catalogues hold, each
 	// <Provider>:<key>, none of them one of Control's.
 	Catalogue []string
+	// Screens says the console offers screens in Control's shell, listed in
+	// the manifest one of its patterns serves at screens.json (0073).
+	Screens bool
 	// Handler serves every pattern.
 	Handler http.Handler
 }
@@ -77,6 +80,7 @@ func (h Host) consoles(control north.Console) []north.Console {
 			Provider:  h.Provider,
 			Patterns:  h.Console.Patterns,
 			Catalogue: h.Console.Catalogue,
+			Screens:   h.Console.Screens,
 			Handler:   h.Console.Handler,
 		})
 	}
@@ -84,12 +88,17 @@ func (h Host) consoles(control north.Console) []north.Console {
 }
 
 // shellHost is what Control's shell is told about the host's console: nothing
-// when there is none, so that the shell is then exactly the build.
+// when there is none, so that the shell is then exactly the build, and the
+// manifest of its screens only when it offers some.
 func (h Host) shellHost() console.Host {
 	if h.Console == nil {
 		return console.Host{}
 	}
-	return console.Host{Provider: h.Provider, Catalogue: north.HostCatalogueDir(h.Provider)}
+	out := console.Host{Provider: h.Provider, Catalogue: north.HostCatalogueDir(h.Provider)}
+	if h.Console.Screens {
+		out.Screens = north.HostScreensManifest(h.Provider)
+	}
+	return out
 }
 
 // Validate refuses a host that Control cannot start.
@@ -118,7 +127,8 @@ func (h Host) Validate() error {
 
 // checkConsole refuses a host's console the mount would refuse — a pattern
 // outside its own prefix, a catalogue key that is Control's or not the
-// host's, no catalogue served — judged against the real build's catalogue,
+// host's, no catalogue served, screens offered and no manifest served —
+// judged against the real build's catalogue,
 // so that a host binary whose console can never mount says so at once.
 func (h Host) checkConsole() error {
 	if h.Console == nil {
