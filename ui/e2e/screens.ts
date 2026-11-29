@@ -1032,6 +1032,58 @@ const EXTENSIONS: E2EScreen[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// A host's screen in Control's shell (0073). The fixture host offers one,
+// Access reviews, to a holder of grant:approve (fixture/host/console.go): its
+// module, served under the host's own prefix, lists the reviews the packs can
+// generate through Control's own route, in the host's words. Its deep link is
+// opened here; the navigation entry that leads to it is on every screen's
+// image (as an administrator), and host-screens.spec.ts follows it. Its error
+// state is the module failing to load, named as the host's; its partial
+// state is the host's manifest failing, a gap on the deep link's page; and
+// as an auditor it is the refusal, the module never loaded.
+// ---------------------------------------------------------------------------
+
+export const HOST_ROOT = `/host-console/${FIXTURE_HOST}/`;
+export const HOST_SCREENS = `${HOST_ROOT}screens.json`;
+export const REVIEWS = `${HOST_ROOT}reviews`;
+export const REVIEWS_MODULE = `${HOST_ROOT}screens/reviews.js`;
+const reviewsReady = (page: Page) => main(page).locator('[data-host-screen-state=ok] [data-state=partial] tr[data-review="access-review"]').waitFor();
+
+const HOST_SCREEN_ENTRIES: E2EScreen[] = [
+  {
+    id: "host-reviews",
+    kind: "console",
+    path: REVIEWS,
+    densities: true,
+    ready: reviewsReady,
+    states: {
+      loading: { substitute: [[REVIEWS_MODULE, { kind: "hang" }]], ready: (page) => main(page).locator("[data-host-screen-state=loading]").waitFor() },
+      empty: {
+        substitute: [[`${API}/reports`, { kind: "answer", status: 200, body: { providers: [] } }]],
+        ready: (page) => main(page).locator("[data-host-screen-state=ok] [data-state=empty]").waitFor(),
+      },
+      error: {
+        substitute: [[REVIEWS_MODULE, { kind: "answer", status: 503, body: { code: "unavailable" } }]],
+        ready: (page) => main(page).locator('[data-host-screen-state=failed] [data-state=error][data-kind=host]').waitFor(),
+      },
+      partial: {
+        substitute: [[HOST_SCREENS, outage("corr-e2e-host-screens")]],
+        ready: (page) => main(page).locator("[data-state=partial][data-host-unlisted]").waitFor(),
+      },
+    },
+  },
+  {
+    id: "host-reviews-refused",
+    kind: "console",
+    role: "auditor",
+    path: REVIEWS,
+    densities: false,
+    ready: (page) => main(page).locator('[data-host-screen-state=refused] [data-error-code="forbidden"]').waitFor(),
+    states: {},
+  },
+];
+
+// ---------------------------------------------------------------------------
 // Stream gaps and retention in the audit view (0057). The seed holds a
 // session with holes (fixture/audit.ts: two `evicted` reports and one
 // `refused`), so its replay is partial by its own data, and a gap that
@@ -1985,6 +2037,7 @@ export const SCREENS: readonly E2EScreen[] = [
   ...INVENTORY,
   ...STANDING,
   ...EXTENSIONS,
+  ...HOST_SCREEN_ENTRIES,
   ...GAPS,
   ...GALLERY,
 ];

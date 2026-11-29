@@ -51,6 +51,11 @@ export async function openScreen(browser: Browser, screen: E2EScreen, o: OpenOpt
   const url = screen.kind === "gallery" && o.density === "compact" ? `${screen.path}&density=compact` : screen.path;
   await page.goto(url);
   await (state ? state.ready(page) : screen.ready(page));
+  // The navigation lists a host's screens once its manifest and catalogue
+  // have answered (0073): every signed-in screen waits for them, or its
+  // image would hold the navigation before or after, by chance.
+  // Attached, not visible: below 1024px the navigation is a closed drawer.
+  if (screen.kind === "console") await page.locator('nav#console-nav:not([data-host-screens="loading"])').waitFor({ state: "attached" });
   if (screen.prepare) await screen.prepare(page);
   if (o.noKerning) {
     await page.addStyleTag({ content: "* { font-kerning: none !important; font-variant-ligatures: none !important; }" });
