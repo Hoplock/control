@@ -35,8 +35,10 @@ import (
 // the next, so this test does.
 //
 // internal/config/listentest is the one place that may pick an address this
-// way, and it holds both listeners open until both ports are known. Every
-// other function in the tree, tests included, is refused if it:
+// way. It holds both listeners open until both ports are known, and picks them
+// below the kernel's ephemeral range, so that no other package's tests are
+// handed one before Control binds it. Every other function in the tree, tests
+// included, is refused if it:
 //
 //   - returns something (an address, a port, anything a caller then binds);
 //   - calls net.Listen with a literal address ending in ":0"; and
