@@ -58,18 +58,13 @@ describe("one component per job (item 1)", () => {
     });
   }
 
-  // A list is the data table. These are the tables that are not yet, each a
-  // count that may only fall: 0071 moves them onto DataTable. AuditCounts is
-  // the second chart (DESIGN.md §11), a table by design.
+  // A list is the data table — a table set inside a card or a panel is its
+  // inset form (0071). The one other <table> outside the set is the audit
+  // view's counts, the second chart (DESIGN.md §11), a table by design.
   const TABLES: Record<string, number> = {
     "screens/AuditCounts.tsx": 1,
-    "screens/Deployment.tsx": 1,
-    "screens/FleetAlgorithms.tsx": 2,
-    "screens/AlgorithmFindings.tsx": 2,
-    "screens/PolicyParts.tsx": 1,
-    "screens/Runbook.tsx": 1,
   };
-  it("renders a list through the data table, but for the tables 0071 moves", () => {
+  it("renders a list through the data table, but for the audit view's counts", () => {
     const found: Record<string, number> = {};
     for (const file of outsideTheSet) {
       const n = jsxTags(file).get("table") ?? 0;

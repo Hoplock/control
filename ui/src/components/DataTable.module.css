@@ -78,6 +78,9 @@
 .table [data-numeric] {
   text-align: end;
 }
+.table [data-wrap] {
+  white-space: normal;
+}
 .headCell {
   display: inline-flex;
   align-items: center;

@@ -267,23 +267,6 @@
 [dir="rtl"] .arrow {
   transform: scaleX(-1);
 }
-.flipTable {
-  inline-size: 100%;
-  border-collapse: collapse;
-  font: var(--t-dense);
-  font-variant-numeric: tabular-nums;
-}
-.flipTable th,
-.flipTable td {
-  padding: var(--sp-4) var(--sp-8);
-  border-block-end: var(--border-width) solid var(--border-subtle);
-  text-align: start;
-  white-space: nowrap;
-}
-.flipTable th {
-  font: var(--t-label);
-  color: var(--text-secondary);
-}
 .unreplayable {
   display: grid;
   gap: var(--sp-8);

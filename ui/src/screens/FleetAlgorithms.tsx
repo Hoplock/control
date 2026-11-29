@@ -16,6 +16,7 @@
 import type { Answer } from "../api/client";
 import type { DeclarationPage, DeclaredAlgorithms, ProfileCapability, Proxy, ProxyPage } from "../api/types";
 import { Button } from "../components/Button";
+import { DataTable, type Column } from "../components/DataTable";
 import { PageHeader } from "../components/PageHeader";
 import { EmptyState, ScreenFrame, Skeleton } from "../components/States";
 import { StatusOf, type StatusName } from "../components/Status";
@@ -31,6 +32,7 @@ import {
   readAll,
   undeclaredProxies,
   type Build,
+  type LevelPosture,
   type PostureState,
 } from "./algorithmModel";
 import { AXIS_LABEL, Idents, PqHybridNote, ProxyChips, READ_LIMIT } from "./AlgorithmParts";
@@ -136,6 +138,52 @@ function Posture({ data }: { data: Posture }) {
   const levels = levelPosture(builds);
   const profiles = profilePosture(builds);
   const nothing = data.proxies.kind === "ok" ? undeclaredProxies(data.proxies.data.map((p) => p.proxy_id), data.declarations) : null;
+  const levelColumns: Column<LevelPosture>[] = [
+    {
+      id: "level",
+      header: t("algorithms.col.level"),
+      cell: (l) => (
+        <code dir="ltr" translate="no">
+          {l.level}
+        </code>
+      ),
+    },
+    { id: "state", header: t("algorithms.col.state"), cell: (l) => <StatusOf name={POSTURE[l.state]} /> },
+    {
+      id: "accepts",
+      header: t("algorithms.col.accepts"),
+      cell: (l) =>
+        l.variants.length === 0 ? (
+          <span className={styles.quiet}>{t(l.state === "notReported" ? "algorithms.levels.unreported" : "algorithms.levels.nobody")}</span>
+        ) : (
+          <div className={styles.variants}>
+            {l.variants.map((v) => (
+              <div key={v.builds.join(",")} className={styles.variant} data-variant={v.builds.join(",")}>
+                <span className={styles.meta}>
+                  <BuildNames builds={v.builds} /> · {t("algorithms.proxies", { count: v.proxies.length })}
+                </span>
+                <Idents names={v.value} />
+              </div>
+            ))}
+          </div>
+        ),
+    },
+    {
+      id: "cannot",
+      header: t("algorithms.col.cannot"),
+      cell: (l) => (
+        <>
+          {l.cannot.length ? <ProxyChips ids={l.cannot} /> : null}
+          {l.unreported.length ? (
+            <span className={styles.unreported}>
+              <StatusOf name="notReported" /> <ProxyChips ids={l.unreported} />
+            </span>
+          ) : null}
+          {!l.cannot.length && !l.unreported.length ? <span className={styles.quiet}>{t("algorithms.none")}</span> : null}
+        </>
+      ),
+    },
+  ];
   return (
     <div className={styles.stack}>
       <section className={styles.section} aria-labelledby="algorithms-levels" data-levels="">
@@ -143,58 +191,15 @@ function Posture({ data }: { data: Posture }) {
           {t("algorithms.levels.title")}
         </h2>
         <p className={styles.para}>{t("algorithms.levels.lede")}</p>
-        <div className={styles.tableWrap} tabIndex={0} role="region" aria-label={t("algorithms.levels.title")}>
-          <table className={styles.table}>
-            <caption className={styles.visuallyHidden}>{t("algorithms.levels.title")}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t("algorithms.col.level")}</th>
-                <th scope="col">{t("algorithms.col.state")}</th>
-                <th scope="col">{t("algorithms.col.accepts")}</th>
-                <th scope="col">{t("algorithms.col.cannot")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {levels.map((l) => (
-                <tr key={l.level} data-level={l.level} data-posture={l.state}>
-                  <th scope="row">
-                    <code dir="ltr" translate="no">
-                      {l.level}
-                    </code>
-                  </th>
-                  <td>
-                    <StatusOf name={POSTURE[l.state]} />
-                  </td>
-                  <td>
-                    {l.variants.length === 0 ? (
-                      <span className={styles.quiet}>{t(l.state === "notReported" ? "algorithms.levels.unreported" : "algorithms.levels.nobody")}</span>
-                    ) : (
-                      <div className={styles.variants}>
-                        {l.variants.map((v) => (
-                          <div key={v.builds.join(",")} className={styles.variant} data-variant={v.builds.join(",")}>
-                            <span className={styles.meta}>
-                              <BuildNames builds={v.builds} /> · {t("algorithms.proxies", { count: v.proxies.length })}
-                            </span>
-                            <Idents names={v.value} />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    {l.cannot.length ? <ProxyChips ids={l.cannot} /> : null}
-                    {l.unreported.length ? (
-                      <span className={styles.unreported}>
-                        <StatusOf name="notReported" /> <ProxyChips ids={l.unreported} />
-                      </span>
-                    ) : null}
-                    {!l.cannot.length && !l.unreported.length ? <span className={styles.quiet}>{t("algorithms.none")}</span> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          inset
+          caption={t("algorithms.levels.title")}
+          columns={levelColumns}
+          rows={levels}
+          rowKey={(l) => l.level}
+          rowLabel={(l) => l.level}
+          rowData={(l) => ({ "data-level": l.level, "data-posture": l.state })}
+        />
         {levels.some((l) => l.state === "inProgress") ? <Notice tone="info">{t("algorithms.levels.inProgress")}</Notice> : null}
         <PqHybridNote />
       </section>
@@ -321,39 +326,27 @@ function BuildCard({ build: b }: { build: Build }) {
 export function ProfileTable({ profiles, label }: { profiles: readonly ProfileCapability[]; label: string }) {
   const { t } = useI18n();
   if (profiles.length === 0) return <span className={styles.quiet}>{t("algorithms.build.noProfile")}</span>;
+  const columns: Column<ProfileCapability>[] = [
+    {
+      id: "profile",
+      header: t("algorithms.col.profile"),
+      cell: (p) => (
+        <code dir="ltr" translate="no">
+          {p.profile}
+        </code>
+      ),
+    },
+    ...AXES.map((a): Column<ProfileCapability> => ({ id: a, header: t(AXIS_LABEL[a]), cell: (p) => <Idents names={p[a] ?? []} /> })),
+  ];
   return (
-    <div className={styles.tableWrap} tabIndex={0} role="region" aria-label={`${t("algorithms.profiles.caption")} ${label}`}>
-      <table className={styles.table}>
-        <caption className={styles.visuallyHidden}>
-          {t("algorithms.profiles.caption")} {label}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("algorithms.col.profile")}</th>
-            {AXES.map((a) => (
-              <th key={a} scope="col">
-                {t(AXIS_LABEL[a])}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {profiles.map((p) => (
-            <tr key={p.profile} data-offer={p.profile}>
-              <th scope="row">
-                <code dir="ltr" translate="no">
-                  {p.profile}
-                </code>
-              </th>
-              {AXES.map((a) => (
-                <td key={a}>
-                  <Idents names={p[a] ?? []} />
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      inset
+      caption={`${t("algorithms.profiles.caption")} ${label}`}
+      columns={columns}
+      rows={profiles}
+      rowKey={(p) => p.profile}
+      rowLabel={(p) => p.profile}
+      rowData={(p) => ({ "data-offer": p.profile })}
+    />
   );
 }

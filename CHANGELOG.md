@@ -26,6 +26,30 @@ What a release is, when one is cut, and what its number promises is decision
 
 ## Unreleased
 
+## v0.58.0
+
+Phase 0071, every list through the data table (M20, M23). No public package
+changed (`ext/` and `server/` are untouched), the vendored contract is
+untouched, the north-bound API's routes, answers and version are unchanged,
+and there is no migration.
+
+- **Every list in the console is the one data table.** The Deployment view's
+  nodes, Fleet's algorithms view (its floor levels, and each build's
+  profiles), the publish-time report's floor and ban findings (the targets a
+  floor breaks, the proxies a ban empties an axis on), a policy replay's
+  flips and the runbook's sessions each drew a table of their own. They now
+  look and behave as every other list does: in the operator's density
+  (compact or comfortable — two of them ignored it), with the header in view
+  and the first column pinned while they scroll inside their own bordered
+  container. What each lists, and the order, are unchanged.
+- **The console's data table has three new members**, which a host's screens
+  built from Control's component set may use: `rowData`, a row's own
+  `data-*` attributes beside the `data-row` key every row carries; `inset`,
+  the table's form with no toolbar, for a list set inside a card or a panel;
+  and a column's `wrap`, for long values that should wrap rather than widen
+  the table (the Deployment view's node versions). All are optional; a table
+  that names none is unchanged.
+
 ## v0.57.0
 
 Phase 0070, a retention pass that deleted nothing is recorded too (M8, M11,

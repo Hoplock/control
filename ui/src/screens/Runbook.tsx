@@ -35,6 +35,7 @@ import type {
 } from "../api/types";
 import { Button, ButtonLink } from "../components/Button";
 import { CopyableId } from "../components/CopyableId";
+import { DataTable } from "../components/DataTable";
 import { ConfirmDialog, type ConfirmFailure } from "../components/Dialog";
 import { Field, Input, Select, Textarea } from "../components/Field";
 import { PageHeader } from "../components/PageHeader";
@@ -629,33 +630,31 @@ function KillStep({
               : t("runbook.kill.foundNone", { axis: axisLabel, name: `⁨${name}⁩` })}
           </p>
           {found.sessions.length ? (
-            <div className={`${styles.tableWrap} ${styles.sessions}`} tabIndex={0} role="region" aria-label={t("runbook.kill.sessions")}>
-              <table className={styles.table}>
-                <caption className={styles.visuallyHidden}>{t("runbook.kill.sessions")}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{t("runbook.kill.col.session")}</th>
-                    <th scope="col">{t("runbook.kill.col.latest")}</th>
-                    <th scope="col">{t("runbook.kill.col.state")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {found.sessions.map((s) => (
-                    <tr key={s.session_id} data-session={s.session_id}>
-                      <th scope="row">
-                        <code dir="ltr" translate="no">
-                          {s.session_id}
-                        </code>
-                      </th>
-                      <td>
-                        <Timestamp at={s.latest_recorded_at} />
-                      </td>
-                      <td>{progress.killed.ended.includes(s.session_id) ? <StatusOf name="done" /> : <StatusOf name="pending" />}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              inset
+              caption={t("runbook.kill.sessions")}
+              columns={[
+                {
+                  id: "session",
+                  header: t("runbook.kill.col.session"),
+                  cell: (s) => (
+                    <code dir="ltr" translate="no">
+                      {s.session_id}
+                    </code>
+                  ),
+                },
+                { id: "latest", header: t("runbook.kill.col.latest"), cell: (s) => <Timestamp at={s.latest_recorded_at} /> },
+                {
+                  id: "state",
+                  header: t("runbook.kill.col.state"),
+                  cell: (s) => (progress.killed.ended.includes(s.session_id) ? <StatusOf name="done" /> : <StatusOf name="pending" />),
+                },
+              ]}
+              rows={found.sessions}
+              rowKey={(s) => s.session_id}
+              rowLabel={(s) => s.session_id}
+              rowData={(s) => ({ "data-session": s.session_id })}
+            />
           ) : null}
         </div>
       ) : null}
