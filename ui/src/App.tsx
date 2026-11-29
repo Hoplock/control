@@ -8,8 +8,8 @@ import { Button } from "./components/Button";
 import { ErrorMessage } from "./components/States";
 import { VisuallyHidden } from "./components/VisuallyHidden";
 import { useI18n } from "./i18n/I18n";
-import { consoleHref, safeReturn } from "./router/paths";
-import { go, match, navigate, useLocation } from "./router/router";
+import { safeReturn } from "./router/paths";
+import { go, here, match, navigate, useLocation } from "./router/router";
 import { Shell } from "./shell/Shell";
 import { fromAnswer, type Load } from "./shell/load";
 import { SignIn, SignInCallback } from "./signin/SignIn";
@@ -56,10 +56,11 @@ export function App({ api }: { api: ApiClient }) {
 
   useEffect(() => {
     if (!signingIn && session.state === "refused") {
-      const here = consoleHref(location.path) + (location.search.size ? `?${location.search}` : "");
-      navigate("sign-in", { replace: true, query: { return: here } });
+      // Back to this page once signed in: a deep link into either console,
+      // a host's screen's included (0073).
+      navigate("sign-in", { replace: true, query: { return: here() } });
     }
-  }, [signingIn, session.state, location.path, location.search]);
+  }, [signingIn, session.state, location.path, location.search, location.host]);
 
   let page;
   const callback = match("sign-in/callback/:connector", location.path);

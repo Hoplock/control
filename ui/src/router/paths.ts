@@ -26,10 +26,31 @@ export function consoleHref(path: string, query?: Record<string, string>): strin
   return CONSOLE_PREFIX + clean + (q ? `?${q}` : "");
 }
 
-/** A path in a host's screens: the other console's prefix, named. */
-export function hostConsoleHref(provider: string, path: string): string {
-  if (!/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(provider)) throw new Error(`${provider} is not <owner>/<name>`);
-  return HOST_CONSOLE_PREFIX + provider + "/" + path.replace(/^\/+/, "");
+/** A host's `<owner>/<name>` (PLAN M27). */
+const PROVIDER = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
+
+/** A path in a host's screens: the other console's prefix, named. Query values are encoded. */
+export function hostConsoleHref(provider: string, path: string, query?: Record<string, string>): string {
+  if (!PROVIDER.test(provider)) throw new Error(`${provider} is not <owner>/<name>`);
+  const clean = path.replace(/^\/+/, "");
+  if (clean.split("/").some((s) => s === ".." || s === ".")) {
+    throw new Error(`${path} leaves ${provider}'s console`);
+  }
+  const q = new URLSearchParams(query ?? {}).toString();
+  return HOST_CONSOLE_PREFIX + provider + "/" + clean + (q ? `?${q}` : "");
+}
+
+/**
+ * The pathname, when it is inside a host's console — under
+ * /host-console/<owner>/<name>/ — or null. The shell renders a host's screen
+ * there (0073); which host's is the page's to say (host/screens.ts).
+ */
+export function insideHostConsole(pathname: string): string | null {
+  if (!pathname.startsWith(HOST_CONSOLE_PREFIX)) return null;
+  const [owner, name] = pathname.slice(HOST_CONSOLE_PREFIX.length).split("/");
+  if (owner === undefined || name === undefined || !PROVIDER.test(`${owner}/${name}`)) return null;
+  if (pathname.split("/").some((s) => s === ".." || s === ".")) return null;
+  return pathname;
 }
 
 /** The console path a location names, without the prefix, or null outside it. */
@@ -40,11 +61,12 @@ export function insideConsole(pathname: string): string | null {
 
 /**
  * A return path a sign-in may send the browser back to: inside the console,
- * and never a scheme-relative or absolute URL (an open redirect).
+ * or inside a host's (a deep link to one of its screens, 0073), and never a
+ * scheme-relative or absolute URL (an open redirect).
  */
 export function safeReturn(value: string | null | undefined): string {
-  if (!value || !value.startsWith(CONSOLE_PREFIX) || value.startsWith("//") || value.includes("\\")) {
-    return CONSOLE_PREFIX;
-  }
-  return value;
+  if (!value || value.startsWith("//") || value.includes("\\")) return CONSOLE_PREFIX;
+  const pathname = value.split(/[?#]/)[0] as string;
+  if (value.startsWith(CONSOLE_PREFIX) || insideHostConsole(pathname) !== null) return value;
+  return CONSOLE_PREFIX;
 }

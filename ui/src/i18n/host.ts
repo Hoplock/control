@@ -38,6 +38,7 @@ import { IntlMessageFormat } from "intl-messageformat";
 import { createContext, useContext } from "react";
 import { FORCED_LOCALE } from "./catalogue";
 import { intlLocale } from "./locale";
+import type { Values } from "./messages";
 import { pseudolocalise } from "./pseudo";
 
 /** Control's catalogue keys carry no ":"; a host's are `<host>:<key>`. */
@@ -60,7 +61,11 @@ export interface HostCatalogue {
    * read; `failed` when it could not be, which a screen names as a gap.
    */
   state: "loading" | "ok" | "failed";
-  /** Its catalogue for the active locale: every key `<host>:<key>`, each an ICU message with no arguments. */
+  /**
+   * Its catalogue for the active locale: every key `<host>:<key>`, each an
+   * ICU message — with no arguments where Control names something with it,
+   * and with whatever a host's own screen passes it there (0073).
+   */
   messages: Readonly<Record<string, string | MessageFormatElement[]>>;
 }
 
@@ -166,16 +171,17 @@ export function reportParameterKey(host: string, provider: string, report: strin
 }
 
 /**
- * The host's sentence for a key, or undefined: no host catalogue, a key that
- * is not the host's own, a key it does not hold, or a message that does not
- * format. Undefined is the caller's cue to show the code.
+ * The host's sentence for a key, formatted with its values, or undefined: no
+ * host catalogue, a key that is not the host's own, a key it does not hold,
+ * or a message that does not format with them. Undefined is the caller's cue
+ * to show the code.
  */
-export function hostText(catalogue: HostCatalogue | null, key: string, locale: string): string | undefined {
+export function hostText(catalogue: HostCatalogue | null, key: string, locale: string, values?: Values): string | undefined {
   if (!catalogue || catalogue.state !== "ok" || !key.startsWith(catalogue.host + HOST_SEPARATOR)) return undefined;
   const message = catalogue.messages[key];
   if (message === undefined || message.length === 0) return undefined;
   try {
-    const out = new IntlMessageFormat(message, intlLocale(locale)).format();
+    const out = new IntlMessageFormat(message, intlLocale(locale)).format(values);
     return Array.isArray(out) ? out.join("") : String(out);
   } catch {
     return undefined;

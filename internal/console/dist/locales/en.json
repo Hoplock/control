@@ -1688,5 +1688,13 @@
   "algorithms.pq.accepted": "Meets it",
   "algorithms.pq.notMet": "Does not meet it",
   "runbook.kill.actionUnfound": "End the sessions",
-  "runbook.ban.added": "Added at the end of the candidate:"
+  "runbook.ban.added": "Added at the end of the candidate:",
+  "nav.host.label": "Screens from {host}",
+  "hostScreens.failed.import": "This screen is {host}'s, and its module could not be loaded.",
+  "hostScreens.failed.export": "This screen is {host}'s, and its module has no screen to show.",
+  "hostScreens.failed.render": "This screen is {host}'s, and it stopped while it was shown.",
+  "hostScreens.gap.catalogue": "The words {host} gives this screen could not be loaded, so each is shown by its code.",
+  "hostScreens.gap.manifest": "{host}'s list of screens could not be loaded, so none of its screens is listed.",
+  "hostScreens.gap.refused": "{count, plural, one {# screen {host} lists could not be accepted, and is not listed.} other {# screens {host} lists could not be accepted, and are not listed.}}",
+  "hostScreens.unlisted.title": "A screen of {host}'s"
 }
