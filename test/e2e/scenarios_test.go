@@ -46,6 +46,10 @@ func TestTopology(t *testing.T) {
 	t.Run("uid_lease_refused", func(t *testing.T) { testUIDLeaseRefused(t, uids) })
 	t.Run("fleet_config_round_trip", testFleetConfigRoundTrip)
 	t.Run("stream_unhealthy_no_hint", testStreamUnhealthyNoHint)
+	// Phase 0074: a relay registration learnt from the hub's report, and lost
+	// by report and by age. Each leaves every proxy running and registered.
+	t.Run("registrant_stops", testRegistrantStops)
+	t.Run("hub_dies", testHubDies)
 
 	// The suite's closing claims, over everything above.
 	t.Run("no_uid_issued_twice", func(t *testing.T) { uids.assertStrictlyIncreasing(t) })
@@ -151,6 +155,11 @@ func testDirectRoute(t *testing.T, uids *uidLedger) {
 // its own key and was answered with the user's identity, and it authorized for
 // itself carrying a hop trail naming the edge proxy.
 func testMultiHopRelay(t *testing.T) {
+	// Nothing is seeded: the relay edge is usable because proxy-edge reported
+	// proxy-relay's registration. Asserted first, so a failure here names the
+	// missing report rather than the route.
+	requireRelayReported(t)
+
 	r := ssh(t, session{who: "alice", target: "zone-host", command: "hostname; id -un"})
 	wantExit(t, r, "relayed exec", 0)
 	wantContains(t, r, "relayed exec", "netadmin")

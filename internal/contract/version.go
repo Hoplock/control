@@ -53,8 +53,8 @@ const (
 	// DocumentVersion is the vendored document's `info.version`, reported as
 	// `versions.contract` on `GET …/instance` (0046, M19). It identifies a
 	// revision for a reader; it does not identify the bytes.
-	DocumentVersion = "4.7.0"
+	DocumentVersion = "4.8.0"
 
 	// VendoredCommit is the upstream commit contract/UPSTREAM records.
-	VendoredCommit = "976faaa865cc4aa6692f21a6a277b212411c05ac"
+	VendoredCommit = "0dd808aa4585f0fb12a0f87ce14060b26fdd59d3"
 )

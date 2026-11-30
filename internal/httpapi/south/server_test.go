@@ -72,6 +72,7 @@ func TestTheListenerServesExactlyTheContractPaths(t *testing.T) {
 		contract.PathCredentialCertificate,
 		contract.PathProxyConfig,
 		contract.PathProxyConfigReport,
+		contract.PathRelayRegistrationReport,
 	}
 	got := h.server.Routes()
 	slices.Sort(want)

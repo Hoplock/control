@@ -500,6 +500,28 @@ type ProxyConfigReportResponse struct {
 	Accepted bool `json:"accepted"`
 }
 
+// RelayRegistrationReport is POST
+// /v1/proxies/{proxy_id}/relay-registrations/report: the complete set of
+// proxy ids holding a live relay registration at the reporting proxy (proxy
+// D11, Hoplock/proxy#83). It replaces the previous report.
+//
+// RegisteredProxyIDs is a pointer because the contract makes the list
+// required and never null, and `[]` is a hub holding none. A plain []string
+// decodes an absent field, `null` and `[]` all to nil, so a malformed report
+// would read as "holds none" and blank the hub's registrations. Here nil is
+// absent or `null`, and a pointer to an empty slice is `[]`.
+type RelayRegistrationReport struct {
+	RegisteredProxyIDs *[]string `json:"registered_proxy_ids"`
+}
+
+// RelayRegistrationReportResponse acknowledges a report once its replacement
+// has committed, and never before. ReportAfterSeconds can only shorten the
+// proxy's own 20-second interval; absent or 0 leaves it there.
+type RelayRegistrationReportResponse struct {
+	Accepted           bool  `json:"accepted"`
+	ReportAfterSeconds int32 `json:"report_after_seconds,omitempty"`
+}
+
 // SessionKillEvent ends sessions that are already in flight.
 type SessionKillEvent struct {
 	SessionIDs []string `json:"session_ids,omitempty"`

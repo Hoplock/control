@@ -144,7 +144,7 @@ the uid assertion spans all of them.
 | --- | --- |
 | `isolation` | the network restrictions the multi-hop claim rests on |
 | `direct_route` | exec and a shell; the decision record explains the allow; the session's output is replayable from the store |
-| `multi_hop_relay` | the relay route with no inbound rule; the edge decided `nexthop`/`relay`, the inner proxy authorized for itself with `hop_trail: [proxy-edge]` and was answered with the user's identity; both legs in the audit trail |
+| `multi_hop_relay` | the relay route with no inbound rule and no seeded registration: the fleet view shows proxy-relay under proxy-edge's `relay_registrations`, from proxy-edge's report; the edge decided `nexthop`/`relay`, the inner proxy authorized for itself with `hop_trail: [proxy-edge]` and was answered with the user's identity; both legs in the audit trail |
 | `denied_and_explained` | the vague message to the user, the exact rule to the operator through `explain` (M4) |
 | `outage_is_not_a_deny` | a stopped server is an outage with a session id, never "access denied" (M11) |
 | `policy_axes` | `sftp` refused beside a shell; one tunnel permitted, another refused; `tcpip-forward` refused with no listener |
@@ -165,6 +165,8 @@ the uid assertion spans all of them.
 | `uid_lease_refused` | with the uid range exhausted, `ephemeral-user` is an outage with a session id after an allow, never "access denied"; `brokered-key` beside it succeeds; once the range is back the next uid is above every earlier one (M11) |
 | `fleet_config_round_trip` | a live setting reported `applied`; a startup-only one `pending_restart` naming it, not caught up, then `applied` after a restart; a document published while the proxy was stopped fetched on its next stream connect; a session mid-rollout succeeds (proxy D18) |
 | `stream_unhealthy_no_hint` | with only proxy-edge's event stream broken, no decision carries a hint and every connection is an outage, never a deny; with the stream back the hint is back (M9, M11; and see below) |
+| `registrant_stops` | proxy-relay stopped: proxy-edge's next report drops it from proxy-edge's `relay_registrations` in the fleet view well inside the TTL, which ageing could not; started again, it is reported back (proxy D11, M6) |
+| `hub_dies` | proxy-edge killed, never stopped, so it reports nothing: the registration is still listed at once, then ages out of the fleet view after the TTL; started again, its start-up report restores it (proxy D11, M6) |
 | `no_uid_issued_twice` | every uid the run produced, strictly increasing per target |
 | `nothing_leaked` | no ephemeral account or home survives; the standing accounts are byte-identical |
 | `no_refused_gap` | no `logging.gap` with `gap_cause: refused`: nothing the real proxy emitted was refused |
@@ -199,14 +201,6 @@ pin past a contract change needs the re-vendor first (`make contract-sync`).
 
 ## What this topology cannot prove
 
-- **A relay registration's liveness.** The contract has carried a report of
-  the registrations a proxy holds since Hoplock/proxy#83 (4.8.0). This server
-  does not serve it yet, and the vendored contract and the pinned proxy both
-  predate it. So the seed writes the one registration, and
-  `fleet.relay_registration_ttl` is a year. A registration that drops is
-  invisible to routing until that TTL. Until this server serves the report, a
-  real deployment has no way to keep a registration believed at all. Phase
-  0074 serves the report and retires this bullet, the seed row and the TTL.
 - **A directory-provisioned person's SSH key.** Nothing in Control gives a
   subject the sync provisioned a key: `subject_keys` has one writer, `seed`,
   which upserts the subject row too and would overwrite what the directory

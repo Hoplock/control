@@ -225,6 +225,22 @@ the group against a server whose fixtures publish no document.
 | `unknown_proxy_id` | An id the server has not enrolled: the fetch and the report answer `404 not_enrolled`, never `401`. |
 | `publish_url`, `publish_method`, `publish_body`, `publish_token` | How the suite makes the server publish a document. Publishing is not on the contract, so these are inputs exactly as `events.publish_url` is. `publish_method` defaults to `POST`; `publish_token` to the proxy token. The suite grades what the server answers afterwards — `version` and `hash` are opaque and compared with each other, never with a literal. |
 
+### `relay` (proxy D11, `Hoplock/proxy#83`)
+
+A report grants nothing and nothing on the contract reads one back, so the
+suite grades the answers. `report_after_seconds` passes absent, or `1` or more.
+`0` fails, although the schema admits it: the proxy reads it as unset, so a
+server sending it asked for nothing. Above `20` passes with a note, because the
+ceiling is the proxy's (rule 3).
+
+| Key | Meaning |
+| --- | --- |
+| `proxy_id` | An enrolled proxy the suite reports as: the hub. A set, then `[]`, each `200 accepted`; then the four malformed sets, each `400`. |
+| `registered_proxy_ids` | The set reported first. Any ids will do, and at least one is required. |
+| `unknown_proxy_id` | An id the server has not enrolled: `404 not_enrolled`, never `401`. Empty reuses `config.unknown_proxy_id`. |
+| `bound_token` | **Optional.** A credential bound to one proxy, for rule 5. The suite's own token is unbound, so without this the case is not run, as against the proxy's mock, whose shared token names no proxy. |
+| `unauthorised_proxy_id` | The enrolled proxy `bound_token` does not name: its report answers `401`. Empty is `relay.proxy_id`. |
+
 ### `certificate` (`Hoplock/proxy#68`)
 
 | Key | Meaning |

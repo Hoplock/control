@@ -18,10 +18,12 @@ log:
   level: debug
 
 fleet:
-  # The relay registration is seeded, because the contract has no way for a
-  # proxy to report one (deploy/README.md, "What this topology cannot prove").
-  # A real deployment's 60s would drop it a minute into the run.
-  relay_registration_ttl: 8760h
+  # proxy-edge, the hub, reports proxy-relay's registration at a third of this
+  # (report_after_seconds 10). Half the default keeps `hub_dies` short: it
+  # waits for a killed hub's registration to age out with no report saying
+  # so, and that wait is this TTL. Three reports still fit inside it, so one
+  # lost report is not a dropped relay.
+  relay_registration_ttl: 30s
 
 uids:
   # A small block, so the uid-floor scenario sees the proxy come back for a

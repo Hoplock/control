@@ -38,6 +38,10 @@ const (
 	// PathProxyConfigReport is what the proxy runs, and what became of its
 	// desired document (proxy D18).
 	PathProxyConfigReport = "/v1/proxies/{proxy_id}/config/report"
+	// PathRelayRegistrationReport is the complete set of proxies holding a
+	// relay registration with the reporting one, which replaces the last
+	// (proxy D11, Hoplock/proxy#83). A template, like PathProxyEvents.
+	PathRelayRegistrationReport = "/v1/proxies/{proxy_id}/relay-registrations/report"
 )
 
 // MediaTypeNDJSON is the content type of the revocation stream: one

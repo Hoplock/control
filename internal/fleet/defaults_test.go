@@ -27,6 +27,7 @@ func TestConfigDefaultsMatchTheFleetsOwn(t *testing.T) {
 	}{
 		{"heartbeat_ttl", config.DefaultHeartbeatTTL, want.HeartbeatTTL},
 		{"relay_registration_ttl", config.DefaultRelayRegistrationTTL, want.RelayRegistrationTTL},
+		{"relay_registration_ttl's floor", config.MinRelayRegistrationTTL, fleet.MinRelayRegistrationTTL},
 		{"target_capability_ttl", config.DefaultTargetCapabilityTTL, want.TargetCapabilityTTL},
 		{"capability_report_after", config.DefaultCapabilityReportAfter, want.ReportAfter},
 		{"max_hops", config.DefaultMaxHops, fleet.DefaultMaxHops},

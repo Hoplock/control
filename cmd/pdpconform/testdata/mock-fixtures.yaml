@@ -401,3 +401,10 @@ certificate_authority:
 # starts on 204 and publishes its own through POST /debug/config.
 fleet_config:
   enrolled: [proxy-1]
+
+# Relay registrations (proxy D11, Hoplock/proxy#83). A hub outside
+# fleet_config.enrolled is 404 not_enrolled. The mock answers this as
+# report_after_seconds, so the suite grades a value present on the wire as
+# well as this server's.
+relay_registrations:
+  report_after_seconds: 5

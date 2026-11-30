@@ -60,12 +60,17 @@ fleet:
   # proxy out of routing.
   heartbeat_ttl: 90s
 
-  # How long a reported relay registration stays believable. Shorter than
-  # heartbeat_ttl on purpose: a registration is a live connection rather than a
-  # fact about a configuration, so it is the thing most likely to have gone
+  # How long a reported relay registration stays believable. The hub — the
+  # proxy that accepts registrations — reports the complete set registered
+  # with it, and each report keeps those registrations believed for this
+  # long; it is asked to report at a third of it, in whole seconds, so that
+  # three reports fit inside the window (proxy D11). Shorter than
+  # heartbeat_ttl on purpose: a registration is a live connection rather than
+  # a fact about a configuration, so it is the thing most likely to have gone
   # away silently — and a relay hop over a dead registration hangs. A relay
   # edge whose registration has aged out drops out of routing and is NEVER
-  # downgraded to a dial (proxy D11). Defaults to 60s.
+  # downgraded to a dial. At least 3s, the least whose third is a whole
+  # second. Defaults to 60s.
   relay_registration_ttl: 60s
 
   # How long a target's reported enforcement capabilities stay fresh (M17).

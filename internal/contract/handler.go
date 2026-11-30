@@ -89,9 +89,6 @@ type EventPublisher interface {
 	Subscribe(ctx context.Context, proxyID, lastEventID string, emit func(*RevocationEvent) error) error
 }
 
-// Southbound is everything the contract's ten operations need, for a server
-// that implements all of them. A phase that implements one embeds the narrow
-// interface instead.
 // CertificateIssuer serves POST /v1/credentials/certificate: one brokered
 // certificate per session (Hoplock/proxy#68).
 type CertificateIssuer interface {
@@ -107,6 +104,16 @@ type FleetConfigServer interface {
 	ReportConfig(ctx context.Context, proxyID string, report *ProxyConfigReport) (*ProxyConfigReportResponse, error)
 }
 
+// RelayRegistrationReporter serves POST
+// /v1/proxies/{proxy_id}/relay-registrations/report (proxy D11). proxyID is
+// the path's {proxy_id}: the hub that accepted the registrations it reports.
+type RelayRegistrationReporter interface {
+	ReportRelayRegistrations(ctx context.Context, proxyID string, report *RelayRegistrationReport) (*RelayRegistrationReportResponse, error)
+}
+
+// Southbound is everything the contract's operations need, for a server that
+// implements all of them. A phase that implements one embeds the narrow
+// interface instead.
 type Southbound interface {
 	Authenticator
 	Authorizer
@@ -117,6 +124,7 @@ type Southbound interface {
 	EventPublisher
 	CertificateIssuer
 	FleetConfigServer
+	RelayRegistrationReporter
 }
 
 // The classified failures the transport turns into status codes. M11 is the
