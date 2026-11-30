@@ -406,6 +406,51 @@ else
   echo "release-check-guard: ok — a release left behind on the base branch"
 fi
 
+# A release left behind may be re-homed by a later pull request, and only on
+# its three conditions (rehomes in the script): the section names the commit
+# that introduced the version, the section changes, and nothing is tagged.
+left=$(g rev-parse HEAD)
+short=$(g rev-parse --short "$left")
+export GITHUB_BASE_REF=main
+changelog "## v0.1.1
+
+Re-homed from $short, whose release job never passed.
+
+- ext: Version added.
+- A test fixed." "$released"
+expect "a release left behind, re-homed by a later pull request" pass \
+  "this change re-homes v0.1.1, left behind untagged at $left" \
+  'on merge this releases v0.1.1 (PATCH: no phase; 1 compatible change to the public API)'
+
+changelog "## v0.1.1
+
+Re-homed from $(g rev-parse --short "$base"), whose release job never passed.
+
+- ext: Version added.
+- A test fixed." "$released"
+expect "a re-home naming a commit that did not introduce the version" refuse \
+  'v0.1.1 is already on main with no tag, so this change does not release it'
+
+changelog '## v0.1.1
+
+- ext: Version added.
+- A test fixed.' "$released"
+expect "a rewritten section that does not say it re-homes" refuse \
+  'v0.1.1 is already on main with no tag, so this change does not release it'
+
+# A re-home merged whose own release job failed: a later change that leaves the
+# section as it is takes nothing over, however the section reads.
+changelog "## v0.1.1
+
+Re-homed from $short, whose release job never passed.
+
+- ext: Version added." "$released"
+g add -A && g commit -q -m "a re-home, merged, whose release job also failed"
+g update-ref refs/remotes/origin/main HEAD
+expect "a re-home already on the base, left as it is" refuse \
+  'v0.1.1 is already on main with no tag, so this change does not release it'
+unset GITHUB_BASE_REF
+
 # --- The release job's decision, along main's first-parent history. ------------
 
 # plan_is NAME "REV [BEFORE]" WANT checks what `plan` prints for a push of
@@ -487,6 +532,60 @@ echo second >"$repo/SECOND"
 g add -A && g commit -q -m "the pull request's second commit"
 head=$(g rev-parse HEAD)
 plan_is "a rebase merge's head, asked about the push, tags the head" "$head $base" "release v0.1.1"
+
+reset
+# A merge introduces v0.1.1 and its release job never tags it. A later pull
+# request re-homes it, and main merges that: the re-homing merge is the one
+# the job tags.
+g checkout -q -b left-behind
+add_function
+changelog '## v0.1.1
+
+- ext: Version added.' "$released"
+g add -A && g commit -q -m "add Version"
+g checkout -q main
+g merge -q --no-ff -m "Merge pull request #2" left-behind
+left=$(g rev-parse HEAD)
+g checkout -q -b rehome
+changelog "## v0.1.1
+
+Re-homed from $(g rev-parse --short "$left"), whose release job never passed.
+
+- ext: Version added.
+- A test fixed." "$released"
+g add -A && g commit -q -m "re-home v0.1.1"
+g checkout -q main
+g merge -q --no-ff -m "Merge pull request #3" rehome
+rehomed=$(g rev-parse HEAD)
+echo after >"$repo/AFTER"
+g add -A && g commit -q -m "a later change that releases nothing"
+after=$(g rev-parse HEAD)
+# The same re-home, naming a commit that did not introduce v0.1.1.
+g checkout -q -b wrong-main "$left"
+g checkout -q -b wrong
+changelog "## v0.1.1
+
+Re-homed from $(g rev-parse --short "$base"), whose release job never passed.
+
+- ext: Version added.
+- A test fixed." "$released"
+g add -A && g commit -q -m "re-home v0.1.1, naming the wrong commit"
+g checkout -q wrong-main
+g merge -q --no-ff -m "Merge pull request #4" wrong
+wrong=$(g rev-parse HEAD)
+g checkout -q main
+
+plan_is "a merge that re-homes a release left behind tags it" "$rehomed" "release v0.1.1"
+plan_is "a re-home naming the wrong commit takes nothing over" "$wrong" \
+  "refuse: v0.1.1 was introduced by an earlier push, at $left"
+plan_is "a later push, before the re-home is tagged, refuses" "$after" \
+  "refuse: v0.1.1 was introduced by an earlier push"
+g tag -a v0.1.1 -m v0.1.1 "$rehomed"
+plan_is "a re-run on the re-homing merge, once tagged, resumes it" "$rehomed" "resume v0.1.1"
+plan_is "a later push after the tagged re-home releases nothing" "$after" "nothing"
+g tag -d v0.1.1 >/dev/null
+g tag -a v0.1.1 -m v0.1.1 "$left"
+plan_is "a re-home never moves a tag" "$rehomed" "refuse: v0.1.1 is already tagged at $left"
 
 if [ $failed -ne 0 ]; then
   echo "release-check-guard: $failed of $cases cases failed: the release check does not hold PLAN M23" >&2
