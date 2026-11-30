@@ -294,6 +294,7 @@ func TestPathsMatchContract(t *testing.T) {
 		PathHostKeyReport, PathCapabilitiesReport, PathUIDLease,
 		PathLogsBatch, PathLogsPriority, PathProxyEvents,
 		PathCredentialCertificate, PathProxyConfig, PathProxyConfigReport,
+		PathRelayRegistrationReport,
 	}
 	document := make([]string, 0, len(doc.Paths))
 	for p := range doc.Paths {

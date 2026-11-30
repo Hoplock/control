@@ -9,9 +9,9 @@
 
 repository=https://github.com/hoplock/proxy
 path=api/control.yaml
-ref=976faaa865cc4aa6692f21a6a277b212411c05ac
-commit=976faaa865cc4aa6692f21a6a277b212411c05ac
-commit_date=2026-09-29T00:01:47+01:00
-synced_at=2026-10-13
+ref=0dd808aa4585f0fb12a0f87ce14060b26fdd59d3
+commit=0dd808aa4585f0fb12a0f87ce14060b26fdd59d3
+commit_date=2026-11-28T00:56:50+00:00
+synced_at=2026-11-30
 file=control.yaml
-sha256=30c0609d5aa8274833f8d35abf4f64e0203cbfe160f5d6db4396f656196a9074
+sha256=f52e7f714b6fa2ee99781b2c6532fb560a9fe1d6b94ef62a173dbb0b21bdfc63
