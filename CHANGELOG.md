@@ -31,6 +31,53 @@ What a release is, when one is cut, and what its number promises is decision
 
 ## Unreleased
 
+## v0.60.0
+
+Phase 0073, a host's screens in Control's shell (M15, M20, M21, M23, M27).
+An additive change to `server/`; `ext/` and the vendored contract are
+untouched, the north-bound API's routes, answers and version are unchanged,
+and there is no migration.
+
+- **`server.Console.Screens`** (`bool`) says the host's console offers
+  screens in Control's shell, listed in a manifest it serves as JSON at
+  `/host-console/<Provider>/screens.json`. Refused when `Main` or `Run` is
+  called, before the configuration file is read: `Screens` set and no
+  pattern serving `screens.json`. The manifest's entries are not read at
+  start-up.
+- **`server.ServeShell(w, r)`** answers a request with Control's shell page:
+  what a host console's history fallback serves for a deep link to one of
+  its screens, so that the shell opens on that screen. It works inside the
+  `Console.Handler` Control mounted and answers 404 anywhere else.
+- **Control's shell names the manifest** on `<html>` —
+  `data-host-screens="/host-console/<provider>/screens.json"` — only when
+  `Screens` is set; otherwise the page is what it was, and nothing but the
+  catalogue is requested under `/host-console/`.
+- **The shell lists a host's screens** in its navigation after Control's
+  own, each named in the host's catalogue (by its key where the catalogue
+  names none), linking under the host's prefix, and offered only to an
+  operator holding the permission its entry names (one of Control's) in the
+  tenant in scope. An entry is `path`, `nav` (optional), `permission`,
+  `module` and `density` (optional); one outside the host's prefix, naming a
+  key not the host's or a permission Control does not define, or listed in
+  the navigation with a `:param` in its path, is dropped, and the
+  navigation names how many were. A manifest that cannot be loaded — refused,
+  not JSON, not a manifest, or no answer within ten seconds — lists nothing
+  and is a named gap, never an error page.
+- **The shell renders a host's screen** by importing its module from the
+  host's prefix (a same-origin `import()` the shell's policy allows) and
+  rendering its default export, a React component, with the screen's path
+  parameters and a kit (`ui/src/host/kit.ts`, version 1): Control's React
+  and JSX runtime, its component set, the host's catalogue with values,
+  Control's locale helpers, the API client — Control's routes by name and
+  the host's own under `/api/v1/hosts/<provider>/` — the tenant in scope,
+  and links under either console's prefix. An operator without the screen's
+  permission is shown the refusal and the module is not loaded; a module
+  that cannot be loaded, exports no component or throws while it renders is
+  the screen's error state, naming the host, with a retry.
+- **A host's catalogue message may take arguments** where the host's own
+  screen passes them; where Control names something with it (a report, a
+  parameter, a screen's entry) it is still formatted with none.
+
 ## v0.59.0
 
 Re-homed from 476b63b, whose release job never passed: its end-to-end job

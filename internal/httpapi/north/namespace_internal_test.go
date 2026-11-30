@@ -105,7 +105,7 @@ func realConsole() Console {
 	if err != nil {
 		panic(err)
 	}
-	return Console{Patterns: c.Patterns(), Catalogue: c.Catalogue(), Handler: c}
+	return Console{Patterns: c.Patterns(), Catalogue: c.Catalogue(), Handler: c, Shell: c.Shell()}
 }
 
 // testConsoles are Control's real console and a stub of a host's, shaped as
@@ -124,7 +124,9 @@ func testConsoles() []Console {
 				HostConsoleRoot(testProvider) + "{deep...}",
 			},
 			Catalogue: []string{testProvider + ":approvals.title"},
-			Handler:   stubConsole("host"),
+			// The fallback serves the manifest of its screens (0073).
+			Screens: true,
+			Handler: stubConsole("host"),
 		},
 	}
 }
@@ -302,35 +304,39 @@ func TestAConsoleOutsideItsPrefixIsRefused(t *testing.T) {
 		return c
 	}
 	for name, consoles := range map[string][]Console{
-		"Control's console at /":                       {with(control, "/")},
-		"Control's console with a catch-all":           {with(control, "/{path...}")},
-		"Control's console under the API":              {with(control, APIPrefix+"/console/")},
-		"Control's console in a host's":                {with(control, HostConsoleRoot(testProvider)+"x")},
-		"Control's console beside its prefix":          {with(control, "/consoles/")},
-		"Control's console with a wildcard prefix":     {with(control, "/{c}/x")},
-		"Control's console climbing out":               {with(control, ConsolePrefix+"../api/v1/x")},
-		"Control's console with a . segment":           {with(control, ConsolePrefix+"./x")},
-		"Control's console with an empty segment":      {with(control, ConsolePrefix+"a//b")},
-		"Control's console with a method":              {with(control, "GET "+ConsolePrefix)},
-		"Control's console with a host":                {with(control, "example.com"+ConsolePrefix)},
-		"Control's console mounted twice":              {control, control},
-		"a host's screens inside Control's console":    {control, with(host, ConsolePrefix+"hosts/test/host/")},
-		"a host's screens under another host":          {with(host, HostConsoleRoot("other/host")+"x")},
-		"a host's screens at the host-console root":    {with(host, HostConsolePrefix+"{deep...}")},
-		"a host's screens under the API":               {with(host, HostAPIRoot(testProvider)+"screens/")},
-		"a host's screens serving no catalogue":        {with(host, HostConsoleRoot(testProvider)+"screens.js")},
-		"a host's catalogue for another locale only":   {with(host, HostCatalogueDir(testProvider)+"de.json")},
-		"a host that is not this server's":             {func() Console { c := host; c.Provider = "other/host"; return c }()},
-		"a console with no handler":                    {{Patterns: []string{ConsolePrefix}}},
-		"a console that mounts nothing":                {{Handler: stubConsole("x")}},
-		"two consoles on one pattern":                  {control, with(control, ConsolePrefix+"assets/")},
-		"a host key equal to Control's":                {control, keys(host, "nav.deployment")},
-		"a host key equal to Control's, mounted first": {keys(host, "app.name"), control},
-		"a host key outside its provider":              {keys(host, "approvals.title")},
-		"a host key under another provider":            {keys(host, "other/host:approvals.title")},
-		"a host key that is only its provider":         {keys(host, testProvider+":")},
-		"an empty host key":                            {keys(host, "")},
-		"a key of Control's in a host's namespace":     {keys(control, "test/host:approvals.title")},
+		"Control's console at /":                        {with(control, "/")},
+		"Control's console with a catch-all":            {with(control, "/{path...}")},
+		"Control's console under the API":               {with(control, APIPrefix+"/console/")},
+		"Control's console in a host's":                 {with(control, HostConsoleRoot(testProvider)+"x")},
+		"Control's console beside its prefix":           {with(control, "/consoles/")},
+		"Control's console with a wildcard prefix":      {with(control, "/{c}/x")},
+		"Control's console climbing out":                {with(control, ConsolePrefix+"../api/v1/x")},
+		"Control's console with a . segment":            {with(control, ConsolePrefix+"./x")},
+		"Control's console with an empty segment":       {with(control, ConsolePrefix+"a//b")},
+		"Control's console with a method":               {with(control, "GET "+ConsolePrefix)},
+		"Control's console with a host":                 {with(control, "example.com"+ConsolePrefix)},
+		"Control's console mounted twice":               {control, control},
+		"a host's screens inside Control's console":     {control, with(host, ConsolePrefix+"hosts/test/host/")},
+		"a host's screens under another host":           {with(host, HostConsoleRoot("other/host")+"x")},
+		"a host's screens at the host-console root":     {with(host, HostConsolePrefix+"{deep...}")},
+		"a host's screens under the API":                {with(host, HostAPIRoot(testProvider)+"screens/")},
+		"a host's screens serving no catalogue":         {with(host, HostConsoleRoot(testProvider)+"screens.js")},
+		"a host's catalogue for another locale only":    {with(host, HostCatalogueDir(testProvider)+"de.json")},
+		"a host's screens serving no manifest":          {with(host, HostConsoleRoot(testProvider)+"{$}", HostCatalogueDefault(testProvider))},
+		"a host's manifest under another name":          {with(host, HostCatalogueDefault(testProvider), HostConsoleRoot(testProvider)+"screens/manifest.json")},
+		"Control's console listing screens by manifest": {func() Console { c := control; c.Screens = true; return c }()},
+		"a host's console bringing a shell":             {control, func() Console { c := host; c.Shell = stubConsole("shell"); return c }()},
+		"a host that is not this server's":              {func() Console { c := host; c.Provider = "other/host"; return c }()},
+		"a console with no handler":                     {{Patterns: []string{ConsolePrefix}}},
+		"a console that mounts nothing":                 {{Handler: stubConsole("x")}},
+		"two consoles on one pattern":                   {control, with(control, ConsolePrefix+"assets/")},
+		"a host key equal to Control's":                 {control, keys(host, "nav.deployment")},
+		"a host key equal to Control's, mounted first":  {keys(host, "app.name"), control},
+		"a host key outside its provider":               {keys(host, "approvals.title")},
+		"a host key under another provider":             {keys(host, "other/host:approvals.title")},
+		"a host key that is only its provider":          {keys(host, testProvider+":")},
+		"an empty host key":                             {keys(host, "")},
+		"a key of Control's in a host's namespace":      {keys(control, "test/host:approvals.title")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, err := tableServer(testProvider, nil, nil, func(r Route) http.Handler { return r.Handler })

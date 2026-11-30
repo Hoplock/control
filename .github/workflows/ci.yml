@@ -320,6 +320,16 @@ jobs:
           # a pack unavailable, a generation that broke shown as failed.
           - check: extensions and reports
             args: e2e/extensions-reports.spec.ts --project checks
+          # A host's screen in the shell (0073): the fixture host's entry in
+          # the navigation for a holder of its permission only, followed
+          # without a reload and opened by its deep link, its module from the
+          # host's prefix and every URL it writes under one console's prefix
+          # or the other's; a module that fails, exports nothing or throws as
+          # the host's error state; a manifest that fails, or entries it
+          # refuses, as named gaps; and nothing but the catalogue requested
+          # when the host offers no screens.
+          - check: host screens
+            args: e2e/host-screens.spec.ts --project checks
           # Stream gaps and retention in the audit view (0057): an evicted and
           # a refused gap at their spans, neither denied, two reports summed,
           # the session partial, replay's hole joining nothing, a session-less

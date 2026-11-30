@@ -1,9 +1,11 @@
 // The console's one way to the north-bound API (PLAN M2, M11).
 //
-// Every call names a route in ./routes. It is sent with the operator's own
-// session cookie (same origin: the console and the API share this listener)
-// and nothing else: the console holds no credential and has no path of its
-// own. An answer is one of three things, kept apart because M11 keeps them
+// Every call names a route in ./routes — or, from a host's screen (0073), one
+// of the host's own routes, under its namespace /api/v1/hosts/<host>/ (M27),
+// which hostCall builds and nothing else can. It is sent with the operator's
+// own session cookie (same origin: the console and the API share this
+// listener) and nothing else: the console holds no credential and has no
+// path of its own. An answer is one of three things, kept apart because M11 keeps them
 // apart: data; a refusal (a 4xx the server meant, with its code); or an
 // outage (a 5xx, or no answer at all) — which is never rendered as a denial.
 
@@ -43,6 +45,12 @@ export function attachmentName(disposition: string | null): string | null {
   const m = /filename="([A-Za-z0-9._-]+)"/.exec(disposition ?? "");
   return m ? (m[1] as string) : null;
 }
+
+/** Which of a host's two route classes a call is in (M24, M27), and the tenant a tenant route acts in. */
+export type HostAccess = { kind: "tenant"; tenant: string } | { kind: "crossTenant" };
+
+/** The methods a host's route can be called with. */
+export type HostMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** A fetch the client is built over: the browser's, or a test's. */
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
@@ -117,8 +125,34 @@ export class ApiClient {
 
   async call<T>(name: RouteName, call: Call = {}): Promise<Answer<T>> {
     const route = ROUTES[name];
+    return this.send<T>(route.method, ApiClient.url(name, call), call, name !== "localLogin" && name !== "federatedCallback");
+  }
+
+  /**
+   * The URL of one of a host's own routes (M27, 0073): a pattern relative to
+   * its class's prefix — `tenants/{tenant}/` with the tenant filled, or
+   * `cross-tenant/` (M24) — under /api/v1/hosts/<host>/, never outside it.
+   */
+  static hostURL(host: string, access: HostAccess, path: string, query?: Call["query"]): string {
+    if (!/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(host)) throw new Error(`${host} is not <owner>/<name>`);
+    const segments = path.split("/");
+    if (path === "" || path.startsWith("/") || segments.some((s, i) => s === "." || s === ".." || (s === "" && i < segments.length - 1)) || /[?#\\]/.test(path)) {
+      throw new Error(`${path} is not a path inside ${host}'s routes`);
+    }
+    const prefix =
+      access.kind === "tenant" ? `/api/v1/hosts/${host}/tenants/${encodeURIComponent(access.tenant)}/` : `/api/v1/hosts/${host}/cross-tenant/`;
+    const q = (query instanceof URLSearchParams ? query : new URLSearchParams(query ?? {})).toString();
+    return prefix + path + (q ? `?${q}` : "");
+  }
+
+  /** Calls one of a host's own routes: an answer exactly as `call`'s, refusal and outage kept apart (M11). */
+  async hostCall<T>(host: string, access: HostAccess, method: HostMethod, path: string, call: Omit<Call, "params"> = {}): Promise<Answer<T>> {
+    return this.send<T>(method, ApiClient.hostURL(host, access, path, call.query), call, true);
+  }
+
+  private async send<T>(method: string, url: string, call: Call, signsOut: boolean): Promise<Answer<T>> {
     const init: RequestInit = {
-      method: route.method,
+      method,
       credentials: "same-origin",
       headers: { Accept: "application/json" },
       signal: call.signal,
@@ -129,7 +163,7 @@ export class ApiClient {
     }
     let res: Response;
     try {
-      res = await this.fetcher(ApiClient.url(name, call), init);
+      res = await this.fetcher(url, init);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") throw err;
       return { kind: "outage", status: 0, error: { code: NETWORK_FAILURE } };
@@ -144,7 +178,7 @@ export class ApiClient {
     }
     const error = await envelope(res);
     if (res.status >= 500) return { kind: "outage", status: res.status, error };
-    if (res.status === 401 && name !== "localLogin" && name !== "federatedCallback") this.onUnauthenticated();
+    if (res.status === 401 && signsOut) this.onUnauthenticated();
     return { kind: "refused", status: res.status, error };
   }
 }

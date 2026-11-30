@@ -6,6 +6,7 @@ package daemon
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hoplock/control/internal/console"
@@ -44,5 +45,24 @@ func TestAHostsConsoleIsMountedAsTheHostsAndOnlyWhenItHasOne(t *testing.T) {
 	}
 	if err := h.Validate(); err != nil {
 		t.Fatalf("a host whose console only serves its catalogue was refused: %v", err)
+	}
+
+	// A console that offers screens is mounted saying so, and the shell is
+	// told where their manifest is (0073); one that serves no manifest is
+	// refused before start-up.
+	h.Console.Screens = true
+	if err := h.Validate(); err == nil || !strings.Contains(err.Error(), "screens.json") {
+		t.Fatalf("a host offering screens and serving no manifest was not refused for it: %v", err)
+	}
+	h.Console.Patterns = append(h.Console.Patterns, north.HostScreensManifest(provider))
+	if got := h.consoles(control); !got[1].Screens {
+		t.Fatalf("the host's screens are mounted as %+v", got[1])
+	}
+	want := console.Host{Provider: provider, Catalogue: "/host-console/hoplock/enterprise/locales/", Screens: "/host-console/hoplock/enterprise/screens.json"}
+	if h.shellHost() != want {
+		t.Fatalf("the shell is told %+v, want %+v", h.shellHost(), want)
+	}
+	if err := h.Validate(); err != nil {
+		t.Fatalf("a host serving its manifest was refused: %v", err)
 	}
 }

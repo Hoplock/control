@@ -21,7 +21,9 @@
 //     set of tenants Control resolves ([AccessCrossTenant], M24).
 //  4. Control's error envelope ([WriteError]), with codes it declares (M21).
 //  5. A console of its own ([Options.Console]), under its own prefix on the
-//     north-bound listener, whose catalogue Control's shell loads (M27, M21).
+//     north-bound listener, whose catalogue Control's shell loads (M27, M21)
+//     and whose screens it lists and renders in its own chrome ([ServeShell]
+//     answers their deep links).
 //
 // THIS PACKAGE IS A COMPATIBILITY PROMISE, exactly as ext is: every exported
 // identifier here is something a host builds against, and changing one breaks
@@ -139,6 +141,7 @@ func (o Options) host() daemon.Host {
 		console = &daemon.HostConsole{
 			Patterns:  o.Console.Patterns,
 			Catalogue: o.Console.Catalogue,
+			Screens:   o.Console.Screens,
 			Handler:   o.Console.Handler,
 		}
 	}

@@ -4,6 +4,7 @@
 package north
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -41,8 +42,33 @@ type Console struct {
 	// ":"; a host's are its provider, ":", and a key of its own, and none is
 	// one of Control's.
 	Catalogue []string
+	// Screens says a host's console offers screens in Control's shell, listed
+	// in the manifest it serves at [HostScreensManifest] (0073). Control's
+	// console offers none.
+	Screens bool
 	// Handler serves every pattern.
 	Handler http.Handler
+	// Shell is Control's shell page alone, whatever the path: Control's
+	// console sets it, and a host's handler answers a deep link to one of its
+	// screens with it through [ServeShell]. A host's console sets none.
+	Shell http.Handler
+}
+
+// shellKey carries Control's shell to a host's console's handler.
+type shellKey struct{}
+
+// ServeShell answers a request with Control's shell page (0073): what a host
+// console's history fallback serves for a deep link to one of its screens,
+// so that the page is Control's and its shell opens on that screen. It works
+// inside a host console's handler, under the host's own prefix, and nowhere
+// else: anywhere else — a handler Control did not mount, or no console of
+// Control's mounted — it is a 404, never a page of the host's.
+func ServeShell(w http.ResponseWriter, r *http.Request) {
+	if shell, ok := r.Context().Value(shellKey{}).(http.Handler); ok {
+		shell.ServeHTTP(w, r)
+		return
+	}
+	http.NotFound(w, r)
 }
 
 // ConsoleInfo is one mounted console pattern, as [Server.Consoles] lists it.
@@ -77,12 +103,13 @@ func (r *Router) mountConsoles(host string, consoles []Console) error {
 		return strings.Compare(a.Provider, b.Provider)
 	})
 	var control []string
+	var shell http.Handler
 	for _, c := range ordered {
-		if err := r.mountConsole(host, c, control); err != nil {
+		if err := r.mountConsole(host, c, control, shell); err != nil {
 			return err
 		}
 		if c.Provider == "" {
-			control = c.Catalogue
+			control, shell = c.Catalogue, c.Shell
 		}
 	}
 	if !slices.ContainsFunc(ordered, func(c Console) bool { return c.Provider == "" }) {
@@ -91,8 +118,9 @@ func (r *Router) mountConsoles(host string, consoles []Console) error {
 	return r.handle("/{$}", http.RedirectHandler(ConsolePrefix, http.StatusFound))
 }
 
-// mountConsole mounts one console.
-func (r *Router) mountConsole(host string, c Console, control []string) error {
+// mountConsole mounts one console. A host's handler is given Control's shell,
+// for [ServeShell].
+func (r *Router) mountConsole(host string, c Console, control []string, shell http.Handler) error {
 	prefix := consolePrefix(c.Provider)
 	name := "Control's console"
 	if c.Provider != "" {
@@ -113,6 +141,14 @@ func (r *Router) mountConsole(host string, c Console, control []string) error {
 		return fmt.Errorf("httpapi/north: %s has no handler", name)
 	case len(c.Patterns) == 0:
 		return fmt.Errorf("httpapi/north: %s mounts nothing", name)
+	case c.Provider == "" && c.Screens:
+		return fmt.Errorf("httpapi/north: %s lists its screens in its own registry, not a manifest", name)
+	case c.Provider != "" && c.Shell != nil:
+		return fmt.Errorf("httpapi/north: %s cannot bring a shell; Control's shell is the one page", name)
+	}
+	handler := c.Handler
+	if c.Provider != "" && shell != nil {
+		handler = withShell(c.Handler, shell)
 	}
 	if err := checkCatalogue(c.Provider, c.Catalogue, control); err != nil {
 		return fmt.Errorf("httpapi/north: %s: %w", name, err)
@@ -127,7 +163,7 @@ func (r *Router) mountConsole(host string, c Console, control []string) error {
 		case !inside(pattern, prefix):
 			return fmt.Errorf("httpapi/north: %s pattern %q is outside %s", name, pattern, prefix)
 		}
-		if err := r.handle(pattern, c.Handler); err != nil {
+		if err := r.handle(pattern, handler); err != nil {
 			return fmt.Errorf("httpapi/north: %s pattern %q: %w", name, pattern, err)
 		}
 		own.Handle(pattern, c.Handler)
@@ -141,8 +177,27 @@ func (r *Router) mountConsole(host string, c Console, control []string) error {
 	// leave every name the host registered a gap for good, and say so to
 	// nobody but the operator who opens a screen.
 	want := HostCatalogueDefault(c.Provider)
-	if _, matched := own.Handler(&http.Request{Method: http.MethodGet, Host: "console", URL: &url.URL{Path: want}}); matched == "" {
+	if !serves(own, want) {
 		return fmt.Errorf("httpapi/north: %s does not serve its catalogue at %s, which Control's shell requests", name, want)
 	}
+	// A console that says it offers screens is asked for its manifest by
+	// every page of Control's shell; one none of whose patterns serves it
+	// would list nothing, for good.
+	if manifest := HostScreensManifest(c.Provider); c.Screens && !serves(own, manifest) {
+		return fmt.Errorf("httpapi/north: %s offers screens but does not serve their manifest at %s, which Control's shell requests", name, manifest)
+	}
 	return nil
+}
+
+// serves reports whether one of a console's own patterns routes a GET of p.
+func serves(own *http.ServeMux, p string) bool {
+	_, matched := own.Handler(&http.Request{Method: http.MethodGet, Host: "console", URL: &url.URL{Path: p}})
+	return matched != ""
+}
+
+// withShell hands Control's shell to a host's handler, for [ServeShell].
+func withShell(h, shell http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), shellKey{}, shell)))
+	})
 }

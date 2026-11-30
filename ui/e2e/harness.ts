@@ -72,6 +72,20 @@ export async function serveBuild(context: BrowserContext | Page, dir: string): P
   if (!gallery && !existsSync(join(root, "index.html"))) {
     throw new Error(`${dir} is not built: run npm run build:pseudo && npm run build:gallery`);
   }
+  // A deep link to a host's screen is the server's shell page, served by the
+  // host's fallback (0073): the build's index stands in for it there too,
+  // keeping what the server wrote on <html>; the host's own files — its
+  // catalogue, manifest and modules — are the server's.
+  if (!gallery) {
+    await context.route(`${NORTH}/host-console/**`, async (route: Route) => {
+      if (route.request().resourceType() !== "document") return route.fallback();
+      const real = await route.fetch();
+      const served = /<html [^>]*>/.exec(await real.text())?.[0];
+      if (real.status() !== 200 || !served) return route.fulfill({ response: real });
+      const html = readFileSync(join(root, "index.html"), "utf8").replace(/<html [^>]*>/, served);
+      return route.fulfill({ status: 200, body: html, headers: { "content-type": TYPES[".html"] as string, "content-security-policy": CSP } });
+    });
+  }
   await context.route(`${NORTH}${prefix}**`, async (route: Route) => {
     const url = new URL(route.request().url());
     const rel = url.pathname.slice(prefix.length);

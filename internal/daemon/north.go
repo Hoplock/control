@@ -144,6 +144,7 @@ func buildNorth(ctx context.Context, cfg *config.Config, d northDeps, h Host, lo
 			Patterns:  shell.Patterns(),
 			Catalogue: shell.Catalogue(),
 			Handler:   shell,
+			Shell:     shell.Shell(),
 		}),
 	})
 	if err != nil {

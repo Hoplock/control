@@ -69,8 +69,9 @@ type Options struct {
 }
 
 // Host is what the shell is told about a host's console before its first
-// paint, as it is told the stripe: on <html>, as data-host and
-// data-host-catalogue. The shell never guesses a host from anything else.
+// paint, as it is told the stripe: on <html>, as data-host,
+// data-host-catalogue and, when the host offers screens, data-host-screens.
+// The shell never guesses a host from anything else.
 type Host struct {
 	// Provider is the host's <owner>/<name>.
 	Provider string
@@ -80,6 +81,10 @@ type Host struct {
 	// which the daemon computes and this package cannot (it does not import
 	// north).
 	Catalogue string
+	// Screens is the URL of the host's manifest of screens (0073), which the
+	// shell requests to list them in its navigation, or empty when the host
+	// offers none — and the shell then requests nothing but the catalogue.
+	Screens string
 }
 
 // Console is the built console, ready to serve.
@@ -146,8 +151,13 @@ func newFrom(build embed.FS, o Options) (*Console, error) {
 		return nil, fmt.Errorf("console: a host's console needs both its provider and its catalogue's URL, got %+v", h)
 	case !strings.HasPrefix(h.Catalogue, "/") || !strings.HasSuffix(h.Catalogue, "/") || path.Clean(h.Catalogue)+"/" != h.Catalogue:
 		return nil, fmt.Errorf("console: the host's catalogue URL %q is not an absolute directory on this origin", h.Catalogue)
+	case h.Screens != "" && !cleanFile(h.Screens):
+		return nil, fmt.Errorf("console: the host's manifest URL %q is not an absolute file on this origin", h.Screens)
 	default:
 		attrs += ` data-host="` + html.EscapeString(h.Provider) + `" data-host-catalogue="` + html.EscapeString(h.Catalogue) + `"`
+		if h.Screens != "" {
+			attrs += ` data-host-screens="` + html.EscapeString(h.Screens) + `"`
+		}
 	}
 	c.index = newFile(indexFile, bytes.Replace(index.body, []byte(stripePlaceholder), []byte(attrs), 1))
 	cat, ok := c.files[cataloguePath]
@@ -158,6 +168,13 @@ func newFrom(build embed.FS, o Options) (*Console, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+// cleanFile reports whether u is an absolute, clean path to a file on this
+// origin: never a directory, a climb, or a scheme-relative URL.
+func cleanFile(u string) bool {
+	return strings.HasPrefix(u, "/") && !strings.HasPrefix(u, "//") && !strings.HasSuffix(u, "/") &&
+		!strings.ContainsAny(u, "?#\\") && path.Clean(u) == u
 }
 
 // catalogueKeys are the keys of a catalogue file, sorted.
@@ -272,6 +289,27 @@ func (c *Console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		f = c.index
 	}
+	c.serve(w, r, f)
+}
+
+// Shell is the shell's page alone, whatever the path: what a host's console
+// answers a deep link to one of its screens with (0073), so that the page is
+// Control's — its policy, its stripe, the host it names — and the shell
+// opens on that screen. It is never mounted at a path of its own: a host's
+// handler reaches it through north.ServeShell, under the host's own prefix.
+func (c *Console) Shell() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		c.serve(w, r, c.index)
+	})
+}
+
+// serve writes one file of the build, the shell with its policy.
+func (c *Console) serve(w http.ResponseWriter, r *http.Request, f *file) {
 	h := w.Header()
 	h.Set("Content-Type", f.ctype)
 	h.Set("Cache-Control", f.cache)

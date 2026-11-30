@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { substitute, TENANT } from "./harness";
 import { openScreen } from "./open";
-import { BARE, COMPLIANCE, FIXTURE_HOST, HOST_CATALOGUE, SCREENS, type E2EScreen } from "./screens";
+import { BARE, COMPLIANCE, FIXTURE_HOST, HOST_CATALOGUE, HOST_SCREENS, SCREENS, type E2EScreen } from "./screens";
 
 const API = `/api/v1/tenants/${TENANT}`;
 
@@ -209,7 +209,8 @@ test.describe("a host's names for its reports (0069)", () => {
     await expect(privileged.locator('h3[data-named-by="code"]')).toHaveText("privileged-sessions");
     // The only gap is the pack that could not answer: the host's catalogue loaded.
     await expect(main(page).getByText("could not be loaded")).toHaveCount(0);
-    expect(asked.filter((p) => p.startsWith("/host-console/"))).toEqual([HOST_CATALOGUE]);
+    // The host's catalogue, and the manifest of its screens (0073): nothing else.
+    expect(asked.filter((p) => p.startsWith("/host-console/")).sort()).toEqual([HOST_CATALOGUE, HOST_SCREENS].sort());
 
     await review.locator('[data-open-report="access-review"]').click();
     const form = main(page).locator('form[data-report-form="access-review"]');

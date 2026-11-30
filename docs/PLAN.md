@@ -530,7 +530,9 @@ decision.
   resolution and RBAC (M2, M18), naming permissions Control defines, and answering in Control's error envelope with
   codes the host declares — and the host's console, mounted under its own
   `/host-console/<provider>/` (M27), whose catalogue Control's shell loads so
-  that what the host registers is named in the host's words (M21).
+  that what the host registers is named in the host's words (M21), and whose
+  screens the shell lists in its navigation and renders in its own chrome,
+  built from Control's component set (M20).
   `hoplock-control` is the same call with nothing added, so
   there is one start-up path and not two that drift. Two invariants make that
   work, and both are enforced by tests rather than by intention:
@@ -2073,7 +2075,13 @@ for nothing.
   point that refuses any pattern outside the console's own prefix —
   `/console/` for Control's, `/host-console/<provider>/` for the host's, which
   `server.Options.Console` hands over and which must serve its catalogue at
-  `locales/en.json` — and `/` redirects to Control's once it is mounted (M27).
+  `locales/en.json`, and the manifest of its screens at `screens.json` when
+  it offers any — and `/` redirects to Control's once it is mounted (M27).
+  A host's handler is handed Control's shell page in its request's context,
+  and `north.ServeShell` serves it there and nowhere else: so a deep link to
+  a host's screen is Control's page, answered by the host's own fallback
+  inside its own prefix, and no path under that prefix is Control's to
+  claim.
   `north.CheckConsoles` runs the same mount on a router nothing serves, so a
   host's console that could never mount is refused before start-up reads a
   file, against the real build's catalogue keys.
@@ -2250,7 +2258,7 @@ for nothing.
 - **`server`** — how a host binary starts Control (M15), and the second of the
   module's two public packages: a compatibility promise exactly as `ext` is. It
   is a façade — `Main`, `Run`, `Options`, `Route`, `Access`, `Console`,
-  `Caller`, `CallerFrom`, `WriteError`, `ReadList`, `List` (with
+  `ServeShell`, `Caller`, `CallerFrom`, `WriteError`, `ReadList`, `List` (with
   `List.Write`), `DefaultListLimit` and `MaxListLimit`, forwarding into
   `internal/daemon` and `internal/httpapi/north`, where every check a host can
   fail lives. A host gets Control's whole command line, top-level
@@ -2258,9 +2266,11 @@ for nothing.
   Control's middleware — tenant routes and cross-tenant reads (M24), under
   `/api/v1/hosts/<provider>/` and nowhere else (M27) — Control's error
   envelope, and a console of its own (`Options.Console`: patterns, the keys
-  of its catalogue, one handler) under `/host-console/<provider>/` and
-  nowhere else, served without Control's authentication as Control's console
-  is, whose catalogue Control's shell loads. Its lists
+  of its catalogue, whether it offers screens, one handler) under
+  `/host-console/<provider>/` and nowhere else, served without Control's
+  authentication as Control's console is, whose catalogue Control's shell
+  loads and whose screens it lists and renders, each deep link to one
+  answered with Control's page through `ServeShell`. Its lists
   answer in Control's bounded shape (M26.7): `ReadList` and `List.Write` go
   through north's `ReadHostPage` and `WriteHostPage` into the same `readPage`
   and page body Control's lists use, so one codec, one limit rule and one set
@@ -2313,20 +2323,33 @@ for nothing.
   embeds and serves under `/console/` (M27) — files and a history fallback,
   never a route — so `make build` needs no Node, and CI rebuilds it and fails
   on any difference. Every call it makes names a route of the north-bound
-  table (`ui/src/api/routes.ts`), with the operator's own session cookie. Its
-  one other request is a host's catalogue: when the host hands Control a
+  table (`ui/src/api/routes.ts`) — or, from a host's screen, one of the
+  host's own routes under its namespace — with the operator's own session
+  cookie. Its other requests are a host's: its catalogue, and the manifest
+  and modules of its screens. When the host hands Control a
   console, the shell's page names the host and its catalogue's directory on
   `<html>` before the first paint (`data-host`, `data-host-catalogue`, as it
   names the stripe), and the shell loads `<locale>.json` from there, keeping
   only `<provider>:<key>` keys (`ui/src/i18n/host.ts`); with no host console
   the page is the build byte for byte and nothing is requested under
-  `/host-console/`. Its visual design is governed by `ui/DESIGN.md`
+  `/host-console/`. When the host offers screens the page names their
+  manifest too (`data-host-screens`), and the shell lists each entry it
+  accepts in its navigation, after Control's own, for an operator holding
+  the permission the entry names, and renders the screen by importing its
+  module from the host's prefix and handing its default export a kit —
+  Control's React, its component set, the host's catalogue, the locale
+  helpers, the API client, the tenant and links under either prefix
+  (`ui/src/host/`; `kit.ts` is a promise to a host's screens as `server` is
+  to its Go). An entry it cannot accept, a manifest that cannot be loaded
+  and a module that fails are each a named gap or the host's error state,
+  never Control's outage (M11). Its visual design is governed by `ui/DESIGN.md`
   and is enforced rather than reviewed by eye (M20) — statically, and in a browser over a
   registry of screens against a server on a seeded database (`ui/e2e/`) — the
   fixture host `ui/e2e/fixture/host`, Control with an `ext.IdentitySync`, an
   `ext.ActionHandler`, two `ext.AuditSink`s and two `ext.ReportProvider`s
   registered as a host registers its own (M15), and a host console whose
-  catalogue names a pack's report and parameter, so a directory's subjects are
+  catalogue names a pack's report and parameter and which offers one screen
+  of its own, so a directory's subjects are
   provisioned through the real sink, the Extensions and Reports screens read
   real registrations, and nothing the server binds is a test path; where the
   design encodes a
@@ -4612,7 +4635,7 @@ One prompt = one PR = one phase (see `prompts/queued/`).
 | 0070 | A retention pass that deleted nothing is recorded too | **Built, `v0.57.0`.** A pass by instant that deletes nothing — the instant reaches no record past the stream's marker, or an archive holds it back entirely — writes an `operator.audit.retained` record in its own transaction (`audit.Emitter.RetainPrefix`): `operator.stream`, `operator.deleted` `0`, `after` the marker's `through_seq` or `0`, the marker's `through_hash`, `key` and `signature` when there is one and none of them when there is none, and with an archive `operator.held_by_archive` and `operator.archived_through_seq`; it writes no marker and no seal, and the answer is unchanged. The capture pass already recorded one that emptied nothing; a refused pass still records nothing. Sinks and the archive are handed the record, which explains no gap. The console's retention trail shows such a pass (`Deleted` `0`, held where held) and the answer says it is recorded either way; the browser checks substitute the held answer, and run the real pass only in `mutations`. 0057 found a fully held pass leaving no trace; the user ruled it is recorded (M8, M11, M23) |
 | 0071 | Every list through the data table | **Built, `v0.58.0`.** The seven tables a screen drew itself — the Deployment view's nodes, Fleet's algorithms levels and each build's profiles, a floor finding's targets and a ban's proxies, a policy replay's flips, the runbook's sessions — are `DataTable`, in the operator's density, and the three screen-local table styles are gone. The data table gained three members, in DESIGN.md §7: `rowData`, a row's own data attributes beside its `data-row` key, so every check keeps its selector (`tr[data-level]`, `tr[data-flip]`, …); `inset`, its form with no toolbar for a table set inside a card or a panel (in the gallery); and a column's `wrap`, for long values such as a node's version string. `ui/test/consistency.test.ts` allows one other `<table>`, the audit view's counts, a chart (M20, M23) |
 | 0072 | E2E scenarios through a test host's extensions | **Built, `v0.59.0`.** Six scenarios added to 0061's ordered run, on its topology (§9): an inbound action ending a session with the handler's words or Control's, locking a subject (the vague deny, `explain` naming the lock and `action-handler:<provider>`, the held session ended) and unlocking it; the directory de-provisioning a person with a live session and a console session (Control's words on the terminal, `subject_deactivated` by `identity-sync:<provider>`, the console session refused, a new login `federation.subject_deactivated`); two directories feeding one tenant (two subjects for one `ExternalID`, each tied connector reaching its own, one deactivated beside the other, the shared group scoped away with no directory call and refused through the proxy); `ephemeral-user` refused outage-class when the uid range is exhausted, beside a working `brokered-key`; the fleet configuration round trip on what the real proxy reports; no cache hint while a proxy's stream is broken. `test/e2e/host` registers an `ext.ActionHandler` and an `ext.IdentitySync` driven by the suite through a spool directory in the container (its `e2e-fake` command), never a route; `test/e2e/idp` is the topology's OIDC provider and `test/e2e/gate` the broken event path, each a container. Found: nothing gives a directory-provisioned subject an SSH key (the suite writes it as `seed` would); the real proxy states its own uid range, which overrides `uids.range_*`; and a proxy without a stream is refused as `entry-not-live` rather than decided without a hint, because nothing reports a proxy's heartbeat (§5.4) (M9, M11, M15, M18, M28) |
-| 0073 | A host's screens in Control's shell | Control's shell loads a host's screen modules from its `/host-console/<provider>/`, under the shell's CSP, and lists them in the navigation, so Enterprise's screens are reached from the console rather than beside it; how a module declares its screens and their permissions, and the checks (DESIGN.md §10) a host's screens are held to over their own registry. Queued by 0069, which handed over the catalogue and left the screens (M27, M15, M20, M21, M23) |
+| 0073 | A host's screens in Control's shell | **Built, `v0.60.0`.** `server.Console.Screens` (a manifest at `/host-console/<provider>/screens.json`, whose being served is refused at start-up when absent, and whose entries the shell judges) and `server.ServeShell` (a host's fallback answers a deep link to one of its screens with Control's page); the page names the manifest (`data-host-screens`) only when one is offered. The shell lists each accepted entry — `path`, `nav`, `permission` (one of Control's), `module`, `density` — after Control's own, for a holder of its permission, under the host's prefix and in the host's words; drops and names an entry outside the prefix or naming a permission Control lacks; names a manifest that cannot be loaded as a gap; and renders a screen by a same-origin `import()` of its module, handing its default export a kit (`ui/src/host/kit.ts`: Control's React, the component set, the host's catalogue with values, locale helpers, the API client — Control's routes and the host's — the tenant and links). An operator without the permission is refused without the module; a module that fails is the host's error state with a retry. The fixture host offers Access reviews to `grant:approve`, held to DESIGN.md §10's checks as `host-reviews` (M27, M15, M20, M21, M11, M23) |
 | 0074 | The relay-registration report | the contract re-vendored at `4.8.0` (`Hoplock/proxy#83`, `policy_version` still `6`) and `POST /v1/proxies/{proxy_id}/relay-registrations/report` served south-bound (§4, "Relay registrations"): authenticated as the configuration routes are, with `401` for another proxy's id, `404 not_enrolled` and `400` for a malformed set; each report the hub's replacement set through `ReplaceForUpstream`, never a heartbeat and never liveness; `report_after_seconds` a third of `fleet.relay_registration_ttl` and never `0`; the edge rule and the endpoint's answers in the conformance suite; the e2e topology's seeded registration and year-long TTL retired with the proxy pin moved, and a registration proven to drop by report and by age. Queued by the sync that followed `Hoplock/proxy#83` (M1, M6, M11, M22, M18, M23) |
 
 > **Audits are not in this table, and not in the queue.**

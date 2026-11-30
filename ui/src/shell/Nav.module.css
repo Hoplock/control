@@ -42,6 +42,21 @@
   border-inline-start-color: var(--accent);
   color: var(--text-primary);
 }
+/* A host's entries (0073): after Control's, set apart by a rule, so whose
+   screen an entry is reads from where it is. */
+.host {
+  display: grid;
+  gap: var(--sp-8);
+  margin-block-start: var(--sp-16);
+  padding-block-start: var(--sp-16);
+  border-block-start: var(--border-width) solid var(--border-subtle);
+}
+.gap {
+  margin: 0;
+  padding: 0 var(--sp-8);
+  font: var(--t-caption);
+  color: var(--text-secondary);
+}
 .footer {
   margin-block-start: auto;
   padding: var(--sp-16) var(--sp-8) 0;

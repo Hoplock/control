@@ -91,6 +91,11 @@ func HostCatalogueDir(provider string) string { return HostConsoleRoot(provider)
 // must serve: the shell requests it whenever one is mounted.
 func HostCatalogueDefault(provider string) string { return HostCatalogueDir(provider) + "en.json" }
 
+// HostScreensManifest is where a host's console that offers screens in
+// Control's shell serves its manifest of them (0073): the URL the shell is
+// told, and the only place it requests the list from.
+func HostScreensManifest(provider string) string { return HostConsoleRoot(provider) + "screens.json" }
+
 // providerShape is the shape of a host's provider name: <owner>/<name>, as
 // "hoplock/enterprise". It is two path segments in every host prefix, always
 // two, so that two providers' roots never nest: "a/b" can never sit inside
