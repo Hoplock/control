@@ -212,6 +212,18 @@ config:
   # control-seed.yaml.
   publish_token: "ht.default.pdpconform-dev-fleet-token"
 
+relay:
+  # proxy-1 reports as the hub. A report grants nothing (rule 4): proxy-1's
+  # edge into `deep` is a dial, so storing proxy-2 as registered with it
+  # changes no route the authorize cases take, and the group ends on `[]`.
+  # The unknown id is config.unknown_proxy_id's.
+  proxy_id: proxy-1
+  registered_proxy_ids: [proxy-2]
+  # Rule 5: a channel token bound to proxy-2, seeded by control-seed.yaml,
+  # reporting for proxy-1 — enrolled, so 401 is the only right answer.
+  bound_token: "default.pdpconform-dev-proxy-2-secret"
+  unauthorised_proxy_id: proxy-1
+
 certificate:
   # `cert-host` in control-policy.yaml. The CA is the tenant's own, which the
   # CI configuration enables with a key-encryption key.

@@ -46,6 +46,7 @@ type Expectations struct {
 	Logs         LogExpectations         `yaml:"logs"`
 	Events       EventExpectations       `yaml:"events"`
 	Config       ConfigExpectations      `yaml:"config"`
+	Relay        RelayExpectations       `yaml:"relay"`
 	Certificate  CertificateExpectations `yaml:"certificate"`
 	Algorithms   AlgorithmExpectations   `yaml:"algorithms"`
 }
@@ -67,6 +68,29 @@ type ConfigExpectations struct {
 	PublishMethod string `yaml:"publish_method"`
 	PublishBody   string `yaml:"publish_body"`
 	PublishToken  string `yaml:"publish_token"`
+}
+
+// RelayExpectations describes the relay-registration report cases (proxy D11,
+// Hoplock/proxy#83).
+type RelayExpectations struct {
+	// ProxyID is an enrolled proxy the suite reports as: the hub.
+	ProxyID string `yaml:"proxy_id"`
+	// RegisteredProxyIDs is the set it reports first, before `[]`. A report
+	// grants nothing, so any ids will do; at least one, or the "set" case
+	// grades only `[]` twice.
+	RegisteredProxyIDs []string `yaml:"registered_proxy_ids"`
+	// UnknownProxyID is an id the server has not enrolled. Empty reuses
+	// config.unknown_proxy_id.
+	UnknownProxyID string `yaml:"unknown_proxy_id"`
+	// BoundToken is OPTIONAL: a credential bound to one proxy, for rule 5's
+	// 401. The suite's own token is unbound, so without this the case is not
+	// run — as against the proxy's mock, whose one shared token names no
+	// proxy.
+	BoundToken string `yaml:"bound_token"`
+	// UnauthorisedProxyID is the enrolled proxy BoundToken does not name.
+	// Empty is relay.proxy_id. It should be enrolled, so that 401 is the
+	// only right answer rather than a 404 that hides the rule.
+	UnauthorisedProxyID string `yaml:"unauthorised_proxy_id"`
 }
 
 // CertificateExpectations describes the brokered-certificate cases
@@ -429,6 +453,10 @@ func (e *Expectations) validate() error {
 	need("config.proxy_id", e.Config.ProxyID)
 	need("config.unknown_proxy_id", e.Config.UnknownProxyID)
 	need("config.publish_url", e.Config.PublishURL)
+	need("relay.proxy_id", e.Relay.ProxyID)
+	if len(e.Relay.RegisteredProxyIDs) == 0 {
+		missing = append(missing, "relay.registered_proxy_ids")
+	}
 	need("certificate.route.target", e.Certificate.Route.Target)
 	need("certificate.username", e.Certificate.Username)
 	need("algorithms.floor.target", e.Algorithms.Floor.Target)

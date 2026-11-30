@@ -68,6 +68,7 @@ func run(baseURL, token, expectPath, only string, timeout time.Duration, verbose
 		{groupLogs, s.CheckLogs},
 		{groupEvents, s.CheckEvents},
 		{groupConfig, s.CheckConfig},
+		{groupRelay, s.CheckRelay},
 		{groupCertificate, s.CheckCertificate},
 		{groupAlgorithms, s.CheckAlgorithms},
 		{groupErrors, s.CheckErrors},

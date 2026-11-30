@@ -175,6 +175,11 @@ tokens:
   # that. A deployment's proxies carry bound tokens, minted at enrollment.
   - secret: pdpconform-dev-secret
     label: conformance suite
+  # Bound to proxy-2, for the one case that needs a credential naming a
+  # proxy: relay rule 5, a report for another proxy's id is 401.
+  - secret: pdpconform-dev-proxy-2-secret
+    proxy_id: proxy-2
+    label: conformance suite, bound to proxy-2
 
 # North-bound API tokens (0019), scoped to this tenant and to the least that
 # each conformance input needs. The suite takes them as inputs, never as a
