@@ -31,6 +31,33 @@ What a release is, when one is cut, and what its number promises is decision
 
 ## Unreleased
 
+## v0.61.0
+
+Phase 0074, the relay-registration report (M1, M6, M11, M18, M22, M23). The
+contract is re-vendored at `4.8.0` (`hoplock/proxy@0dd808a`,
+`Hoplock/proxy#83`); `policy_version` is still `6`. `ext/` and `server/` are
+untouched, the north-bound API's routes, answers and version are unchanged,
+and there is no migration.
+
+- **`POST /v1/proxies/{proxy_id}/relay-registrations/report` is served** on
+  the south-bound listener. The proxy that accepts relay registrations reports
+  the complete set registered with it, and each report replaces the last: a
+  relay route now works for as long as the registration under it is reported,
+  and stops when the hub stops naming it. The tenant comes from the
+  credential; a credential bound to another proxy is `401`; an id this tenant
+  does not hold is `404 not_enrolled`; a missing or `null` set, an empty id
+  and a repeated id are `400 invalid_request`; `[]` is a hub holding none. The
+  answer is `{"accepted": true, "report_after_seconds": N}`, `N` a third of
+  `fleet.relay_registration_ttl` in whole seconds (`20` at the default).
+- **A report is not a heartbeat.** It writes no `proxies` column and makes
+  neither the hub nor any proxy it names live; a reported id no authored relay
+  edge names is stored and changes no route.
+- **`fleet.relay_registration_ttl` under `3s` is refused at start-up**
+  (`fleet.relay_registration_ttl: must be at least 3s, …`). It was accepted
+  before; a hub cannot be asked to report three times inside a shorter window
+  in whole seconds.
+- **`versions.contract` on `GET …/instance` reports `4.8.0`.**
+
 ## v0.60.0
 
 Phase 0073, a host's screens in Control's shell (M15, M20, M21, M23, M27).
