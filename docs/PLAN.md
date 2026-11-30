@@ -1182,6 +1182,23 @@ decision.
      notes, and proves the version resolves through the public module proxy.
      No session and no person pushes a tag. The tag records what review
      approved, at the commit that was checked.
+
+     **A release left behind is re-run, and re-homed only when it cannot
+     be.** When the release job never tags the commit that introduced a
+     version, every later pull request is refused until it does, and
+     re-running that job is the remedy. It stops being one when a job the
+     release waits on fails on that commit for good: a test fixed only after
+     it, as v0.59.0's end-to-end flake was. Then a later pull request re-homes
+     the version:
+     - it rewrites the version's section to say what the release now
+       contains;
+     - the section opens with a line `Re-homed from <commit>`, naming exactly
+       the commit that introduced the version;
+     - the version is cut at that pull request's merge.
+
+     `scripts/release-check.sh` accepts that and nothing looser. A tag is
+     never moved: nothing was published at the commit left behind, and a
+     version tagged anywhere is still refused elsewhere.
   3. **When.** Every numbered phase releases, in its own PR. A host embeds the
      whole server (M15), so every phase changes what Enterprise ships, not only
      the phases that touch `ext/`. A sync, an audit or the answer to a request

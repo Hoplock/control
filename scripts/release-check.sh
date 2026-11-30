@@ -35,7 +35,9 @@
 #                                    (default HEAD) onto BEFORE (default REV's
 #                                    first parent): "release vX.Y.Z", "resume
 #                                    vX.Y.Z" or "nothing". It refuses to tag a
-#                                    push that did not introduce the version
+#                                    push that did not introduce the version,
+#                                    unless it re-homed one left behind
+#                                    (see rehomes)
 #
 # Run it with `make release-check`. `make release-check-guard` proves it
 # refuses what it must, against a throwaway repository.
@@ -150,6 +152,51 @@ introduced_by() {
     fi
   done
   return 1
+}
+
+# section_at REV VERSION prints VERSION's section in CHANGELOG.md at REV, as
+# section_body does for the tree; nothing when REV has no changelog.
+section_at() {
+  git show "$1:$changelog" >"$work/changelog.at" 2>/dev/null || return 0
+  section_body "$work/changelog.at" "$2"
+}
+
+# rehomed_from prints the commit the section on stdin names in its
+# "Re-homed from <commit>" line, or nothing when it has none.
+rehomed_from() {
+  sed -n -E 's/^Re-homed from ([0-9a-f]{7,40})([^0-9a-f].*)?$/\1/p' | head -n 1
+}
+
+# rehomes VERSION BODY REV succeeds when BODY, VERSION's section in a change on
+# top of REV, re-homes a release left behind at REV (PLAN M23).
+#
+# A version is left behind when its heading reached main and the release job
+# on the commit that introduced it never tagged it — normally because a job
+# that the release waits on failed there. Re-running that job is the remedy,
+# and it stays the only one while it can work. When it cannot — a test that
+# fails on that commit and is fixed only after it — the version would wait
+# forever, and every later pull request with it. So a later change may take
+# the release over, on three conditions, all read from git:
+#
+#   - the section names, in a line "Re-homed from <commit>", exactly the
+#     commit that introduced VERSION on REV's first-parent history, so the
+#     takeover is stated, in the release's own notes, and cannot be made by
+#     accident;
+#   - the section differs from REV's, so the change that re-homes it says what
+#     the release now contains, and a later push that leaves it alone takes
+#     nothing over;
+#   - nothing is tagged: the caller still refuses a version tagged anywhere
+#     else, so a published version is never moved.
+#
+# Nothing was published at the commit left behind, so nothing is moved: the
+# version is cut, once, at the merge of the change that re-homed it.
+rehomes() {
+  local version=$1 body=$2 rev=$3 named by
+  named=$(rehomed_from <<<"$body")
+  [ -n "$named" ] || return 1
+  by=$(introduced_by "$version" "$rev" 2>/dev/null) || return 1
+  [ "$(git rev-parse -q --verify "$named^{commit}" 2>/dev/null || true)" = "$by" ] || return 1
+  [ "$body" != "$(section_at "$rev" "$version")" ]
 }
 
 # phase_words turns sorted four-digit phase numbers on stdin into "0015",
@@ -326,7 +373,7 @@ check() {
   fi
 
   # --- What the pending release may be called.
-  local body=""
+  local body="" rehomed=""
   if [ -n "$pending" ]; then
     if [[ $pending =~ $semver_re ]] && [ "${BASH_REMATCH[1]}" != 0 ]; then
       refuse "$pending: MAJOR stays 0 until a decision of its own declares the public packages stable; every major after v1 changes the module path"
@@ -340,7 +387,11 @@ check() {
     [ -n "$body" ] || refuse "$pending's section is empty: a release says what it contains"
     if [ -n "${GITHUB_BASE_REF:-}" ] && heading_at "refs/remotes/origin/$GITHUB_BASE_REF" "$pending"; then
       by=$(introduced_by "$pending" "refs/remotes/origin/$GITHUB_BASE_REF" 2>/dev/null || true)
-      refuse "$pending is already on $GITHUB_BASE_REF with no tag, so this change does not release it: the release job on ${by:-the commit that added it} did not tag it. Re-run that job on that commit first; merging this first puts a red release job on $GITHUB_BASE_REF"
+      if [ -n "$by" ] && rehomes "$pending" "$body" "refs/remotes/origin/$GITHUB_BASE_REF"; then
+        rehomed=$by
+      else
+        refuse "$pending is already on $GITHUB_BASE_REF with no tag, so this change does not release it: the release job on ${by:-the commit that added it} did not tag it. Re-run that job on that commit first; merging this first puts a red release job on $GITHUB_BASE_REF. Only if that job can never pass there, re-home $pending in this change: rewrite its section to say what it now contains, with a line \"Re-homed from ${by:-<that commit>}, …\" (PLAN M23)"
+      fi
     fi
   fi
   report_refusals
@@ -446,6 +497,9 @@ check() {
   else
     reason="no phase"
   fi
+  if [ -n "$rehomed" ]; then
+    say "this change re-homes $pending, left behind untagged at $rehomed: its release job never tagged it there, and it is cut at this merge instead"
+  fi
   say "on merge, the release job tags the merge commit $pending, annotated with this section, and publishes it as a GitHub Release:"
   printf '    ## %s\n    \n' "$pending"
   while IFS= read -r line; do printf '    %s\n' "$line"; done <<<"$body"
@@ -489,13 +543,18 @@ plan() {
   fi
   tagged=$(git rev-parse -q --verify "refs/tags/$newest^{commit}" || true)
   if git rev-parse -q --verify "$prior^{commit}" >/dev/null && heading_at "$prior" "$newest"; then
-    if [ -n "$tagged" ]; then
-      echo nothing
-      return 0
+    # A push that re-homes a release left behind takes it over (see rehomes),
+    # and falls through to the same decision a push that introduced it gets:
+    # tag it, resume it, or refuse a tag that is somewhere else.
+    if ! rehomes "$newest" "$(section_at "$sha" "$newest")" "$prior"; then
+      if [ -n "$tagged" ]; then
+        echo nothing
+        return 0
+      fi
+      by=$(introduced_by "$newest" "$sha" || true)
+      say "REFUSED: $newest was introduced by an earlier push, at ${by:-a commit before this one}, and has no tag: the release job there failed or never ran. Re-run it on that commit, or, if it can never pass there, re-home $newest in a later pull request. Tagging $sha instead would publish content the release's section does not describe (PLAN M23)" >&2
+      exit 1
     fi
-    by=$(introduced_by "$newest" "$sha" || true)
-    say "REFUSED: $newest was introduced by an earlier push, at ${by:-a commit before this one}, and has no tag: the release job there failed or never ran. Re-run it on that commit. Tagging $sha instead would publish content the release's section does not describe (PLAN M23)" >&2
-    exit 1
   fi
   if [ -z "$tagged" ]; then
     echo "release $newest"

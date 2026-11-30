@@ -21,12 +21,22 @@ What a release is, when one is cut, and what its number promises is decision
 - A change that does not release goes under `## Unreleased` until one does.
 - A released section is what its tag says. Never edit one; correct it in the
   next release's section.
+- A version whose release job can never pass on the commit that introduced it
+  is re-homed by a later pull request: its section is rewritten to say what it
+  now contains, and opens with a line `Re-homed from <that commit>, …`. It is
+  then cut at that pull request's merge (M23). Re-running the release job on
+  the commit that introduced it comes first, whenever that can work.
 - `make release-check` says what merging the tree releases, and refuses a
   version number that does not match the change.
 
 ## Unreleased
 
 ## v0.59.0
+
+Re-homed from 476b63b, whose release job never passed: its end-to-end job
+failed there five times, on a timing flake in `stream_unhealthy_no_hint` that
+this release also fixes. So v0.59.0 is cut at the merge of the fix instead
+(PLAN M23).
 
 Phase 0072, the end-to-end scenarios driven through a test host's extensions
 (M9, M11, M15, M28). No public package changed (`ext/` and `server/` are
@@ -43,6 +53,13 @@ answers and version are unchanged, there is no migration, and nothing the
   and an identity sync, and adds one command, `e2e-fake`, through which the
   suite drives them. None of it is built by `go build ./...` or reachable from
   the binary.
+
+- **`stream_unhealthy_no_hint` waits for the decision path, not only the
+  fleet view.** The decision path routes from a fleet graph it holds for up to
+  five seconds, so a proxy the fleet view already shows as not live can still
+  be routed through for that long. The scenario now waits until a connection
+  is refused as an outage, and checks every connection in the meantime for no
+  cache hint and no deny. Test-only (`test/e2e/rollout_test.go`).
 
 ## v0.58.0
 
