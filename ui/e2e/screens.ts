@@ -929,7 +929,31 @@ const SIEM_UNREPORTED = withPoints((p) =>
   p.point !== "AuditSink" ? p : { ...p, registrations: p.registrations.map((r) => (r.provider === "e2e-siem" ? { ...r, lag: undefined } : r)) },
 );
 
-const lakeCaughtUp = (page: Page) => main(page).locator('[data-sink="e2e-lake"] [data-lag-state="caughtUp"]').waitFor();
+/**
+ * The lake sink reads caught up, the page reloaded until it does.
+ *
+ * The fixture's sinks look for new records once a second (fixture/control.yaml,
+ * `audit.sinks.idle_interval`; a new record does not wake them), and the screen
+ * reads a sink's lag once, on load. So a page opened within that second of an
+ * audited write reads the lake behind and never changes, and a wait on the page
+ * alone can only time out. Global setup's four sign-ins are such writes, about
+ * 100 ms before a job's first test, and the first test of "console extensions
+ * and reports" failed that way twice in CI (2026-11-28, 2026-11-30). A reload is
+ * what an operator's refresh does, and it leaves no focus or hover behind for a
+ * screenshot; a substitution is a route, so it survives one.
+ */
+const lakeCaughtUp = async (page: Page) => {
+  const lake = main(page).locator('[data-sink="e2e-lake"] [data-lag-state]:not([data-lag-state="loading"])');
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    await lake.waitFor();
+    const state = await lake.getAttribute("data-lag-state");
+    if (state === "caughtUp") return;
+    if (Date.now() > deadline) throw new Error(`the e2e-lake sink still reads ${state} after 20 s of reloads`);
+    await new Promise((r) => setTimeout(r, 500));
+    await page.reload();
+  }
+};
 /** Changes the extensions answer and reads it again. */
 const reread = (s: Substitute, ready: string) => async (page: Page) => {
   await substitute(page, `${API}/extensions`, s);
