@@ -101,7 +101,7 @@ decision.
 | **M3** | policy is data compiled into a decision program | live | §3, §5, §10 |
 | **M4** | every decision is explainable, durable, addressable | live | §3, §5, §10 |
 | **M5** | the decision path is stateless, bounded, cheap | live | §3, §10, §11 |
-| **M6** | the fleet is a graph, not a list | amended by M17 | §3, §5, §10 |
+| **M6** | the fleet is a graph, not a list | amended by M17 | §3, §4, §5, §10 |
 | **M7** | identity is federated and short-lived | live | §6, §10 |
 | **M8** | audit is append-only and tamper-evident; retention never outruns a registered archive, and never waits on a sink | live | §3, §7, §10 |
 | **M9** | revocation is fan-out with replay, and the kill switch | amended by M25 | §3, §5, §10, §11 |
@@ -259,6 +259,18 @@ decision.
   choose `relay` correctly, because only this server knows which downstream
   proxies currently have a live outbound registration — which is exactly why
   direction is a routing decision and not a proxy config flag.
+
+  **This server learns which registrations are live from the proxy that
+  accepted them, and that report is not a liveness signal.** The upstream
+  (D11's `chain.accept`) reports the complete set it holds, as a replacement
+  (`Hoplock/proxy#83`; §4, "Relay registrations"). The report refreshes those
+  registrations and nothing else. It is not a heartbeat: it stamps no health,
+  and it makes neither the reporting proxy nor any proxy it names live. A relay
+  hop needs both facts at once, the upstream live by its own signals and the
+  registration live by its report. Counting the report as liveness would keep a
+  hub routable while it went on reporting after the stream that carries its
+  kills (M9) had gone, which is exactly the hub whose sessions this server can
+  no longer end.
 
   **Each hop asks for itself, so each path is computed from the asking hop**
   (proxy D2, and its phase 0008 now sends this). The entry proxy is where the
@@ -2369,6 +2381,7 @@ calls, and the conformance suite is the definition of "implements":
 | `GET /v1/proxies/{proxy_id}/events` | Long-lived NDJSON revocation stream with heartbeats, replay, and `resync` — and `config_changed`, which names a proxy's desired configuration document without carrying it (proxy D18) |
 | `GET /v1/proxies/{proxy_id}/config` | Serve the proxy's **current** desired configuration document: `200` with the document and its `hash` as the `ETag`, `304` when `If-None-Match` names the hash still desired, `204` when nothing is published for it, `404` `not_enrolled` for an id the registry does not hold (proxy D18) |
 | `POST /v1/proxies/{proxy_id}/config/report` | Record which document the proxy is **running** and what became of the desired one (`state`, `restart_required`, `last_error`); answer `accepted`. This is the running side of drift (proxy D18) |
+| `POST /v1/proxies/{proxy_id}/relay-registrations/report` | Record the **complete** set of proxies holding a relay registration with the reporting one, as a replacement, and answer `accepted` with `report_after_seconds` (proxy D11, M6). In the contract since `Hoplock/proxy#83` (`4.8.0`), and **not served until 0074**: see "Relay registrations", below |
 
 Seven obligations are easy to miss and are graded by the conformance suite:
 
@@ -2467,7 +2480,9 @@ Seven obligations are easy to miss and are graded by the conformance suite:
   method, §6), `#69` `4.5.0` and vocabulary **`6`** (the algorithm floor and
   bans, §5.2), `#71` `4.6.0` (what a `400` from a log endpoint costs, and
   `session_id: ""` on any kind, §7), and `#72` `4.7.0`
-  (`capabilities.algorithm_profiles`, §5.2, M17). That the document moved
+  (`capabilities.algorithm_profiles`, §5.2, M17). `#83` made it `4.8.0`
+  upstream (the relay-registration report; "Relay registrations", below), and
+  0074 vendors it. That the document moved
   while the vocabulary did not is the normal case rather than an anomaly.
 
   **`policy_version` is REQUIRED on the request, with no absent-value default.**
@@ -2946,6 +2961,50 @@ server's own north-bound route, `PUT …/fleet/config/{zone|proxy}/{id}`
 `GET …/fleet/config/rollouts`. The conformance suite takes it as an input
 (`config.publish_url`, `publish_method`, `publish_body`, `publish_token`), as it
 does `events.publish_url`; against the proxy's mock it is `POST /debug/config`.
+
+### Relay registrations (proxy D11)
+
+`POST /v1/proxies/{proxy_id}/relay-registrations/report` is how this server
+learns which relay registrations are live (M6). The proxy that **accepts**
+registrations reports the complete set of proxy ids registered with it. It
+reports when its listener starts, on every change, and at least every 20s,
+and it sends `[]` on an orderly stop. Each report replaces the previous one.
+The endpoint is in the contract since `Hoplock/proxy#83` (`4.8.0`,
+`policy_version` still `6`), which answered the request 0061 raised from this
+repository (`Hoplock/control#162`). The rules are the contract's, numbered 1–7
+in the endpoint's description. Read them in the vendored document, never from
+here.
+
+**0074 builds it.** Until then the vendored document is `4.7.0`, and the only
+writer of `relay_registrations` is `seed`. A relay route therefore works for
+`fleet.relay_registration_ttl` after a seed, then never again, and the e2e
+topology keeps its one registration believed with a TTL of a year (§9). What
+this server does once 0074 lands:
+
+- **It is authenticated like the configuration routes.** The tenant comes from
+  the credential (M22), and a credential that does not authorise the path's
+  proxy gets `401` (M11, rule 5), since otherwise one hub could withdraw
+  another's relays.
+  - An unknown proxy is `404 not_enrolled`.
+  - A malformed set is `400`: missing, `null`, an empty id, or a duplicate.
+  - `[]` is a hub holding none, not a malformed set.
+- **A report replaces the hub's registrations and touches nothing else.** It
+  goes through `RelayRegistrations().ReplaceForUpstream` and never through
+  `Registry.Heartbeat`. It stamps no heartbeat or health, because it is not a
+  liveness signal (M6).
+- **`report_after_seconds` is at most a third of
+  `fleet.relay_registration_ttl`**, so that three reports fit inside the window
+  this server ages registrations by (rule 4). It is never `0`, which the proxy
+  reads as "unset", and the proxy ignores anything above 20s.
+- **A report makes an authored relay edge usable and never creates one**
+  (rule 4). `internal/fleet/graph.go` already holds this: a relay edge is
+  viable only while its `next_proxy_id` is in the upstream node's `Relays`. An
+  id that names no proxy, or a pair no edge joins, is stored and changes no
+  route.
+- **The topology learns its registration from `proxy-edge`, the hub.** The
+  seeded row and the year-long TTL go, the proxy pin moves with the re-vendor
+  (`deploy/build.sh` holds the two together), and the suite proves a
+  registration dropping both by report and by age.
 
 ---
 
@@ -4491,9 +4550,10 @@ and an outage with `target.algorithm_policy_unmet` (cause `floor`) against an
 sshd with no hybrid and against one whose only hybrid is `sntrup761`.
 
 What the topology cannot prove is said in `deploy/README.md`: a relay
-registration's liveness (the contract has no way to report one, so the seed
-writes it), which session a chain leg belongs to, and everything one node in
-one region cannot show (§11).
+registration's liveness (this server does not serve the report the contract
+has carried since `Hoplock/proxy#83` until 0074, so the seed writes the
+registration; §4, "Relay registrations"), which session a chain leg belongs
+to, and everything one node in one region cannot show (§11).
 
 ---
 
@@ -4563,7 +4623,7 @@ One prompt = one PR = one phase (see `prompts/queued/`).
 | 0058 | Management console 10: algorithm posture and the emergency runbook | **Built, `v0.45.0`.** Fleet's algorithms view at `/console/fleet/algorithms` (`fleet:read`): each `algorithm_floor` level with the key exchanges it accepts in each build and the proxies that cannot enforce it yet, what each profile a build accepts offers per axis, and the proxies that declared nothing — a build being the proxies that declared the same thing, builds that disagree `In progress` (M19), a proxy or build that said nothing there `Not reported` (M17), both lists read to their last page (M26) (`Hoplock/proxy#69`, `#72`). The floor's impact preview and a ban's per-build warning set out inside the publish-time report's finding cards — the targets a raise breaks with what each met, negotiated and offered and when, a stale or absent observation `Not reported`, the proxies that cannot enforce the level, `pq-hybrid-kex` explained and never sntrup761; the proxies a ban leaves an axis empty on with what each build offers there, `In progress` when the declaring builds disagree, a build that cannot judge it `Not judged` — each warning and never blocking. The emergency runbook at `/console/policy/runbook`: the ban written into the bundle's own `algorithm_bans` and applied after its report is read and its warnings accepted (`POST …/policy/apply`), `cache_invalidate` with `all`, then every session `GET …/audit/negotiated` lists to its last page ended with `session_kill` in batches, its `reason` shown before sending — each step offered only after the one before it answered, confirmed by typing a name, and showing its receipt (M11, M17, M19, M20, M21, M23, M26) |
 | 0059 | Management console 11: Fleet's health bar without patterns | **Built, `v0.46.0`.** The operator's ask from 0052, in their words — "I don't like the patterns in thr bar showing the health" — answered as they chose it: Fleet's health bar is solid segments in their status hues, the surface showing through a `--chart-segment-gap` between two, each segment at least `--chart-label-min` wide carrying, on the segment and from its inline start, its status glyph and its count in `--text-on-status` (white in light, near-black in dark; at least 5.47:1 on every status hue in both themes, held as text by the contrast test), so the bar is read without colour and without patterns; a narrower segment is drawn at no less than `--chart-segment-min`, the width it takes coming out of the wider ones so the bar never runs past its track, and is named by the legend alone (`layoutBar` in `fleetModel.ts`, unit-tested over the bar's measured width and the three tokens as the page resolves them). The legend (less its patterned swatch), the order, the inline-start fill, the screen reader's sentence and the data source are unchanged; the browser checks hold no pattern, each label's glyph and count, five distinct glyph shapes in greyscale, a one-in-five-hundred segment, and the bar mirrored in `en-XB`; DESIGN.md §3.2, §3.6, §8 and §11 say how it reads (M20, M11, M17, M19, M21, M23) |
 | 0060 | Management console 12: one look and feel across every screen | **Built, `v0.47.0`.** Every screen audited against `ui/DESIGN.md` and against every other, fourteen items each given a verdict with evidence (its learnings). Fixed at the source: a `Notice` for every note about a page (five screen-local shapes, two of them, none with a glyph), a `Timestamp` that copies as ISO-8601 UTC (eleven screen-local `<time>`s), a `TextButton` for a row's drawer and a source line, the sign-in page and the shell on the set's controls, break-glass one hue everywhere, Fleet's algorithms view compact as Fleet is, a destructive action's success a receipt that persists, one word per concept (DESIGN.md §9's glossary). Held by `ui/test/consistency.test.ts` (DESIGN.md §10.10) and a "widths" browser job — 1024 and 900px, Explain and Audit at 768 — each check proved by a mutation; `npm run contact-sheet` lays the baseline out for review by eye. The seven screen-local tables it found became the data table in 0071 (M20, M21, M11, M23) |
-| 0061 | Cross-repo E2E topology, CI gate & hardening | **Built, `v0.48.0`.** `deploy/`: a real proxy at `deploy/PROXY_REVISION` (its `api/control.yaml` checked against the vendored one by `deploy/build.sh`) plus a protected-zone proxy reached only by its outbound relay registration, this server started as a host starts it (`test/e2e/host`), Postgres migrated and seeded by an explicit step, real sshd targets; `test/e2e/`'s nineteen scenarios as one ordered run (§9); the CI jobs `e2e`, `govulncheck` (gating, `make vulncheck`) and the scheduled, non-gating `contract upstream` notice. The showcase join now finds the real proxy's blocked commands and names each one's decision and grant (§7). The scenarios needing a test host's fake extensions, the uid-lease refusal, the fleet configuration round trip and the stream-unhealthy hint went to 0072 (M1, M4, M8, M10, M11, M17, M23) |
+| 0061 | Cross-repo E2E topology, CI gate & hardening | **Built, `v0.48.0`.** `deploy/`: a real proxy at `deploy/PROXY_REVISION` (its `api/control.yaml` checked against the vendored one by `deploy/build.sh`) plus a protected-zone proxy reached only by its outbound relay registration, this server started as a host starts it (`test/e2e/host`), Postgres migrated and seeded by an explicit step, real sshd targets; `test/e2e/`'s nineteen scenarios as one ordered run (§9); the CI jobs `e2e`, `govulncheck` (gating, `make vulncheck`) and the scheduled, non-gating `contract upstream` notice. The showcase join now finds the real proxy's blocked commands and names each one's decision and grant (§7). The scenarios needing a test host's fake extensions, the uid-lease refusal, the fleet configuration round trip and the stream-unhealthy hint went to 0072. The relay-registration report it raised upstream (`Hoplock/control#162`) has been in the contract since `Hoplock/proxy#83` (`4.8.0`), so that cross-repo dependency is met. Serving the report, and retiring the seeded registration, is 0074 (§4, "Relay registrations") (M1, M4, M8, M10, M11, M17, M23) |
 | 0062 | CA custody through the key store | **Built, `v0.49.0`.** The certificate authority's keys held where retention's already are: a registered `ext.KeyStore` if any, else Control's software custodian over the key-encryption key, else no CA (`ca_not_configured`) — one resolution (`daemon.buildKeyStore`) for the CA, retention and the `ca` subcommands, which take the host's registry as `audit-verify` does; no installed base, so no migration: a key the resolved store does not hold is refused (a `5xx`, never a `401`) and never signed by another custodian, each key's custodian shown from the key store, and `ca rotate` the way into the resolved store (M15, M7, M18, M11, M23) |
 | 0063 | Post-quantum posture | **M29**: TLS on this server's own listeners (`south.tls`, `north.tls`; `internal/tlsconf`), TLS 1.3 with the standard library's hybrid-first key exchange, the posture stated on each listener's start-up line and asserted rather than inherited from the ingress, a hybrid key exchange required where an operator says so (`require_hybrid_kex`), and a block that cannot be honoured refusing the start; the algorithm vocabulary plumbed so a post-quantum signature is an enum member rather than a redesign, with a tripwire for the day `x/crypto/ssh` has one (M2, M13); the proxy→target leg's `pq-hybrid-kex` floor asserted end to end from what the real proxy records (`Hoplock/proxy#69`) |
 | 0064 | One contract version, end to end | **Built, `v0.51.0`.** One supported `policy_version` and one document version, each spelled once (`internal/contract/version.go`) and tied to the vendored document by a test that fails when either moves; no second literal anywhere in the tree (`TestNoSecondVersionLiteral`); every other declared vocabulary, lower or higher, refused before anything is read with a `500` naming both numbers and the `proxy_id`, an absent one `400`; the tiers folded in and no thinning path left; the conformance suite's negotiation cases split into the contract's layer and this server's (`authorize.vocabularies`); a proxy of the wrong build named in the fleet view, the fleet summary and health, the pre-publish query and the publish-time report (north API `7`) |
@@ -4576,6 +4636,7 @@ One prompt = one PR = one phase (see `prompts/queued/`).
 | 0071 | Every list through the data table | **Built, `v0.58.0`.** The seven tables a screen drew itself — the Deployment view's nodes, Fleet's algorithms levels and each build's profiles, a floor finding's targets and a ban's proxies, a policy replay's flips, the runbook's sessions — are `DataTable`, in the operator's density, and the three screen-local table styles are gone. The data table gained three members, in DESIGN.md §7: `rowData`, a row's own data attributes beside its `data-row` key, so every check keeps its selector (`tr[data-level]`, `tr[data-flip]`, …); `inset`, its form with no toolbar for a table set inside a card or a panel (in the gallery); and a column's `wrap`, for long values such as a node's version string. `ui/test/consistency.test.ts` allows one other `<table>`, the audit view's counts, a chart (M20, M23) |
 | 0072 | E2E scenarios through a test host's extensions | **Built, `v0.59.0`.** Six scenarios added to 0061's ordered run, on its topology (§9): an inbound action ending a session with the handler's words or Control's, locking a subject (the vague deny, `explain` naming the lock and `action-handler:<provider>`, the held session ended) and unlocking it; the directory de-provisioning a person with a live session and a console session (Control's words on the terminal, `subject_deactivated` by `identity-sync:<provider>`, the console session refused, a new login `federation.subject_deactivated`); two directories feeding one tenant (two subjects for one `ExternalID`, each tied connector reaching its own, one deactivated beside the other, the shared group scoped away with no directory call and refused through the proxy); `ephemeral-user` refused outage-class when the uid range is exhausted, beside a working `brokered-key`; the fleet configuration round trip on what the real proxy reports; no cache hint while a proxy's stream is broken. `test/e2e/host` registers an `ext.ActionHandler` and an `ext.IdentitySync` driven by the suite through a spool directory in the container (its `e2e-fake` command), never a route; `test/e2e/idp` is the topology's OIDC provider and `test/e2e/gate` the broken event path, each a container. Found: nothing gives a directory-provisioned subject an SSH key (the suite writes it as `seed` would); the real proxy states its own uid range, which overrides `uids.range_*`; and a proxy without a stream is refused as `entry-not-live` rather than decided without a hint, because nothing reports a proxy's heartbeat (§5.4) (M9, M11, M15, M18, M28) |
 | 0073 | A host's screens in Control's shell | **Built, `v0.60.0`.** `server.Console.Screens` (a manifest at `/host-console/<provider>/screens.json`, whose being served is refused at start-up when absent, and whose entries the shell judges) and `server.ServeShell` (a host's fallback answers a deep link to one of its screens with Control's page); the page names the manifest (`data-host-screens`) only when one is offered. The shell lists each accepted entry — `path`, `nav`, `permission` (one of Control's), `module`, `density` — after Control's own, for a holder of its permission, under the host's prefix and in the host's words; drops and names an entry outside the prefix or naming a permission Control lacks; names a manifest that cannot be loaded as a gap; and renders a screen by a same-origin `import()` of its module, handing its default export a kit (`ui/src/host/kit.ts`: Control's React, the component set, the host's catalogue with values, locale helpers, the API client — Control's routes and the host's — the tenant and links). An operator without the permission is refused without the module; a module that fails is the host's error state with a retry. The fixture host offers Access reviews to `grant:approve`, held to DESIGN.md §10's checks as `host-reviews` (M27, M15, M20, M21, M11, M23) |
+| 0074 | The relay-registration report | the contract re-vendored at `4.8.0` (`Hoplock/proxy#83`, `policy_version` still `6`) and `POST /v1/proxies/{proxy_id}/relay-registrations/report` served south-bound (§4, "Relay registrations"): authenticated as the configuration routes are, with `401` for another proxy's id, `404 not_enrolled` and `400` for a malformed set; each report the hub's replacement set through `ReplaceForUpstream`, never a heartbeat and never liveness; `report_after_seconds` a third of `fleet.relay_registration_ttl` and never `0`; the edge rule and the endpoint's answers in the conformance suite; the e2e topology's seeded registration and year-long TTL retired with the proxy pin moved, and a registration proven to drop by report and by age. Queued by the sync that followed `Hoplock/proxy#83` (M1, M6, M11, M22, M18, M23) |
 
 > **Audits are not in this table, and not in the queue.**
 > `prompts/audit/` holds prompts that run repeatedly against the whole
