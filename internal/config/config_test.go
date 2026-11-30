@@ -327,6 +327,10 @@ database: {dsn: "postgres://x"}
 			doc:   base + "fleet: {relay_registration_ttl: -1s}\n",
 			field: "fleet.relay_registration_ttl",
 		},
+		"relay ttl under the floor": {
+			doc:   base + "fleet: {relay_registration_ttl: 2900ms}\n",
+			field: "fleet.relay_registration_ttl",
+		},
 		"negative capability ttl": {
 			doc:   base + "fleet: {target_capability_ttl: -1h}\n",
 			field: "fleet.target_capability_ttl",
@@ -353,6 +357,24 @@ database: {dsn: "postgres://x"}
 		}
 		if fe.Field != tc.field {
 			t.Errorf("%s: field = %q, want %q", name, fe.Field, tc.field)
+		}
+	}
+}
+
+// The floor itself is accepted: a hub reporting at 1s fits three reports
+// inside 3s, and a TTL under 60s is how a test topology keeps an ageing
+// scenario short.
+func TestTheRelayTTLFloorIsAccepted(t *testing.T) {
+	for _, ttl := range []string{"3s", "15s"} {
+		cfg, err := config.Parse(strings.NewReader(`listeners: {south: "0.0.0.0:8443", north: "127.0.0.1:9443"}
+database: {dsn: "postgres://x"}
+fleet: {relay_registration_ttl: ` + ttl + `}
+`))
+		if err != nil {
+			t.Fatalf("relay_registration_ttl %s: %v", ttl, err)
+		}
+		if cfg.Fleet.RelayRegistrationTTL < config.MinRelayRegistrationTTL {
+			t.Errorf("relay_registration_ttl %s parsed as %v", ttl, cfg.Fleet.RelayRegistrationTTL)
 		}
 	}
 }

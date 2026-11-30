@@ -367,11 +367,8 @@ func TestRelayRegistrationLivenessThroughTheRegistry(t *testing.T) {
 	}
 
 	// The upstream reports the registration.
-	if err := r.Heartbeat(ctx, testTenant, fleet.HeartbeatReport{
-		ProxyID:            "p-region",
-		RelayRegistrations: []string{"p-enclave"},
-	}); err != nil {
-		t.Fatalf("Heartbeat: %v", err)
+	if err := r.ReportRelayRegistrations(ctx, testTenant, "p-region", []string{"p-enclave"}); err != nil {
+		t.Fatalf("ReportRelayRegistrations: %v", err)
 	}
 	hops, err := r.Path(ctx, testTenant, entry, dest)
 	if err != nil {
@@ -391,10 +388,10 @@ func TestRelayRegistrationLivenessThroughTheRegistry(t *testing.T) {
 		t.Fatalf("a stale registration was still routed: %v", err)
 	}
 
-	// And a heartbeat that stops naming it removes it outright.
+	// And a report that stops naming it removes it outright.
 	c.advance(-2 * time.Minute)
-	if err := r.Heartbeat(ctx, testTenant, fleet.HeartbeatReport{ProxyID: "p-region"}); err != nil {
-		t.Fatalf("Heartbeat: %v", err)
+	if err := r.ReportRelayRegistrations(ctx, testTenant, "p-region", []string{}); err != nil {
+		t.Fatalf("ReportRelayRegistrations: %v", err)
 	}
 	if _, err := r.Path(ctx, testTenant, entry, dest); !fleet.IsNoPath(err) {
 		t.Fatalf("a dropped registration was still routed: %v", err)
@@ -439,12 +436,14 @@ func TestHealthReportsWhatAnOperatorNeeds(t *testing.T) {
 	}
 	enrolled(t, r, testTenant, "p-region", "region", nil, caps)
 	if err := r.Heartbeat(ctx, testTenant, fleet.HeartbeatReport{
-		ProxyID:            "p-region",
-		SessionCount:       7,
-		LastError:          "target leg refused",
-		RelayRegistrations: []string{"p-enclave"},
+		ProxyID:      "p-region",
+		SessionCount: 7,
+		LastError:    "target leg refused",
 	}); err != nil {
 		t.Fatalf("Heartbeat: %v", err)
+	}
+	if err := r.ReportRelayRegistrations(ctx, testTenant, "p-region", []string{"p-enclave"}); err != nil {
+		t.Fatalf("ReportRelayRegistrations: %v", err)
 	}
 
 	health, err := healthAll(ctx, r, testTenant)
@@ -543,13 +542,13 @@ func TestAPageOfTheFleetViewReadsItsOwnProxiesAlone(t *testing.T) {
 
 	// Two minutes on: p-1 and p-2 heartbeat, p-3 does not.
 	c.advance(2 * time.Minute)
-	for _, h := range []fleet.HeartbeatReport{
-		{ProxyID: "p-1", RelayRegistrations: []string{"p-1-down"}},
-		{ProxyID: "p-2"},
-	} {
+	for _, h := range []fleet.HeartbeatReport{{ProxyID: "p-1"}, {ProxyID: "p-2"}} {
 		if err := r.Heartbeat(ctx, testTenant, h); err != nil {
 			t.Fatalf("Heartbeat %s: %v", h.ProxyID, err)
 		}
+	}
+	if err := r.ReportRelayRegistrations(ctx, testTenant, "p-1", []string{"p-1-down"}); err != nil {
+		t.Fatalf("ReportRelayRegistrations p-1: %v", err)
 	}
 	streamCtx, endStream := context.WithCancel(context.Background())
 	defer endStream()

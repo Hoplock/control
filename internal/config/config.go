@@ -39,6 +39,11 @@ const (
 	// DefaultRelayRegistrationTTL is how long a reported relay registration
 	// stays believable.
 	DefaultRelayRegistrationTTL = 60 * time.Second
+	// MinRelayRegistrationTTL is the shortest relay_registration_ttl this
+	// server accepts. A hub reports at a third of the TTL, in whole seconds,
+	// so that three reports fit inside it (contract rule 4); below 3s that
+	// third is under a second, and the answer cannot say it.
+	MinRelayRegistrationTTL = 3 * time.Second
 	// DefaultTargetCapabilityTTL is how long a target capability observation
 	// stays fresh.
 	DefaultTargetCapabilityTTL = 24 * time.Hour
@@ -1360,6 +1365,15 @@ func (f FleetConfig) validate() error {
 	for _, d := range durations {
 		if d.value <= 0 {
 			return &FieldError{Field: d.field, Msg: "must not be negative"}
+		}
+	}
+	if f.RelayRegistrationTTL < MinRelayRegistrationTTL {
+		// The hub is asked to report at a third of this, in whole seconds,
+		// and never at 0, which it reads as "unset" and answers by staying on
+		// 20s — every registration would age out between two reports.
+		return &FieldError{
+			Field: "fleet.relay_registration_ttl",
+			Msg:   "must be at least 3s, so that a hub can report three times inside it in whole seconds",
 		}
 	}
 	if f.MaxHops <= 0 {

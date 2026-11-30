@@ -372,8 +372,12 @@ func edgesToStore(edges []Edge) []store.ProxyEdge {
 //
 // It is the second half of liveness. The subscription proves reachability; this
 // carries what a held-open connection cannot say: how many sessions are running,
-// what went wrong last, which relay registrations this proxy is currently
-// holding, and what its build can do.
+// what went wrong last, and what its build can do.
+//
+// It does not carry relay registrations. A hub reports those on their own
+// endpoint ([Registry.ReportRelayRegistrations]), because that report is not a
+// liveness signal (M6) and a heartbeat is one; one write path for the set
+// means a heartbeat cannot blank what the last report said.
 type HeartbeatReport struct {
 	// ProxyID is who reported.
 	ProxyID string
@@ -391,11 +395,6 @@ type HeartbeatReport struct {
 	// capabilities and leaves the stored set alone; a non-nil empty one
 	// withdraws everything.
 	Capabilities *Capabilities
-	// RelayRegistrations are the downstream proxy ids currently holding an
-	// outbound relay connection open TO THIS PROXY. It is a replacement: one it
-	// stops reporting has dropped, and a relay edge over a dropped registration
-	// must leave routing at once rather than hang a session.
-	RelayRegistrations []string
 }
 
 // Heartbeat records a report.
@@ -428,18 +427,13 @@ func (r *Registry) Heartbeat(ctx context.Context, tenant store.Tenant, h Heartbe
 		report.DeclaredCapabilities = raw
 	}
 
-	return r.st.InTx(ctx, func(ctx context.Context, tx *store.Store) error {
-		if err := tx.Proxies().RecordHealth(ctx, tenant, report); err != nil {
-			if store.IsNotFound(err) {
-				return ErrNotEnrolled
-			}
-			return err
+	if err := r.st.Proxies().RecordHealth(ctx, tenant, report); err != nil {
+		if store.IsNotFound(err) {
+			return ErrNotEnrolled
 		}
-		if err := tx.RelayRegistrations().ReplaceForUpstream(ctx, tenant, h.ProxyID, h.RelayRegistrations, now); err != nil {
-			return err
-		}
-		return nil
-	})
+		return err
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------

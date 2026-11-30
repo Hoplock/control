@@ -175,6 +175,43 @@ func TestRelayEdgeWithoutRegistrationIsNotSelected(t *testing.T) {
 	}
 }
 
+// Contract rule 4: a report makes an AUTHORED relay edge usable, and never
+// creates one. Here the edge proxy reports the enclave proxy as registered
+// with it, but nobody authored a relay edge from edge to enclave — the only
+// relay edge into the enclave is the region's, whose registration has
+// dropped. The reported pair is on no path, and no hop relays to the enclave.
+func TestAReportedPairWithNoAuthoredEdgeIsOnNoPath(t *testing.T) {
+	t.Parallel()
+
+	nodes := chain()
+	for i := range nodes {
+		switch nodes[i].ProxyID {
+		case "p-edge":
+			nodes[i].Relays = []string{"p-enclave"} // reported, never authored
+		case "p-region":
+			nodes[i].Relays = nil
+		}
+	}
+	g := graph(t, nodes)
+
+	hops, err := g.Path(fleet.EntryPoint{ProxyID: "p-edge"}, fleet.Destination{Zone: "enclave"})
+	if !fleet.IsNoPath(err) {
+		t.Fatalf("a reported pair with no authored edge routed %v (%v), want no path", hopIDs(hops), err)
+	}
+
+	// The edge proxy's own routes are what was authored, and nothing more: the
+	// dial to the region, with no relay hop to the enclave anywhere on it.
+	hops, err = g.Path(fleet.EntryPoint{ProxyID: "p-edge"}, fleet.Destination{Zone: "region"})
+	if err != nil {
+		t.Fatalf("the authored dial to the region: %v", err)
+	}
+	for _, h := range hops {
+		if h.Connection == contract.HopConnectionRelay || h.NextProxyID == "p-enclave" {
+			t.Errorf("hop %+v: a report created a relay hop nobody authored", h)
+		}
+	}
+}
+
 // The other half of the same rule, stated as its own test because a downgrade is
 // the failure a future refactor is most likely to introduce as a convenience: it
 // would "fix" an outage by opening an inbound path into a protected zone.
