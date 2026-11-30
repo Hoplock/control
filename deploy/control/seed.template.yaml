@@ -63,7 +63,10 @@ targets:
 
 # The fleet graph (M6). proxy-edge reaches `core` itself and `protected` only
 # over the relay registration proxy-relay opens to it (D11) — so the edge has a
-# relay edge and no address, and proxy-relay has no edge at all.
+# relay edge and no address, and proxy-relay has no edge at all. Nothing here
+# says the registration is live: proxy-edge, the hub, reports the set
+# registered with it (Hoplock/proxy#83), and that report is what makes this
+# authored edge usable.
 proxies:
   - id: proxy-edge
     zone: core
@@ -75,12 +78,6 @@ proxies:
         direction: relay
         next_proxy_id: proxy-relay
         cost: 1
-    # The registration is SEEDED, and that is a gap rather than a choice: the
-    # contract has no way for a proxy to report the registrations it holds
-    # (deploy/README.md, "What this topology cannot prove"), so this row is the
-    # only way the graph learns of one, and control.yaml's
-    # fleet.relay_registration_ttl keeps it believed for the run.
-    relays: [proxy-relay]
   - id: proxy-relay
     zone: protected
     key:

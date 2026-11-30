@@ -13,4 +13,4 @@
 # To move it: put the new commit below, run `make e2e`, and commit both the pin
 # and whatever the suite needed in one PR (deploy/README.md, "Moving the pin").
 repository=https://github.com/hoplock/proxy
-commit=97e97de3f335b5d07382e77ccee623f7058fae2c
+commit=0dd808aa4585f0fb12a0f87ce14060b26fdd59d3
