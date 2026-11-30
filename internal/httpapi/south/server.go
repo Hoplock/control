@@ -165,6 +165,7 @@ var servedPaths = []string{
 	contract.PathCredentialCertificate,
 	contract.PathProxyConfig,
 	contract.PathProxyConfigReport,
+	contract.PathRelayRegistrationReport,
 }
 
 func (s *Server) build() {
@@ -197,6 +198,10 @@ func (s *Server) build() {
 	// and the report is an ordinary endpoint.
 	mux.Handle("GET "+contract.PathProxyConfig, http.HandlerFunc(h.serveConfig))
 	mux.Handle("POST "+contract.PathProxyConfigReport, s.endpoint(h.reportConfig))
+
+	// Relay registrations (proxy D11): the hub's complete set, as a
+	// replacement. Authenticated as the configuration routes are.
+	mux.Handle("POST "+contract.PathRelayRegistrationReport, s.endpoint(h.reportRelayRegistrations))
 
 	// The catch-all answers the contract's envelope for anything else,
 	// INCLUDING a north-bound path somebody pointed at the wrong port. It
