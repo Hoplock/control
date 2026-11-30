@@ -252,6 +252,9 @@ func TestASupervisorCannotAffectASession(t *testing.T) {
 		notReadingDials atomic.Int64
 		notReadingLost  = make(chan time.Time, 1)
 		revokedAt       time.Time
+		// committedAt is when the revocation was in the store, readable by
+		// the session's next check: the instant the bound is measured from.
+		committedAt time.Time
 	)
 	notReadingSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		notReadingDials.Add(1)
@@ -312,6 +315,7 @@ func TestASupervisorCannotAffectASession(t *testing.T) {
 				if _, err := d.st.Deployment().SetSupervisionRevoked(t.Context(), true, "ops", revokedAt.UTC()); err != nil {
 					t.Fatal(err)
 				}
+				committedAt = time.Now()
 				t.Cleanup(func() {
 					_, _ = d.st.Deployment().SetSupervisionRevoked(context.Background(), false, "", time.Time{})
 				})
@@ -325,9 +329,19 @@ func TestASupervisorCannotAffectASession(t *testing.T) {
 					t.Fatalf("a supervisor that stopped reading kept a revoked registration open")
 				}
 				// The check runs within one heartbeat of the revocation, and
-				// the bound is one heartbeat after the check.
-				if took := lost.Sub(revokedAt); took > 3*notReadingHeartbeat {
-					t.Fatalf("the supervisor lost the connection %s after the revocation; the bound is %s after the check", took, notReadingHeartbeat)
+				// the bound is one heartbeat after the check: two heartbeats,
+				// and the third is teardown's.
+				//
+				// Measured from the commit, not from before the write. The
+				// write's own latency is the store's, not the registration's,
+				// and this case always revokes at the start of a heartbeat, so
+				// the next check is about one heartbeat away. A write that took
+				// longer than that to commit — the CI job runs every package's
+				// tests against one Postgres — slipped the check by a whole
+				// heartbeat and failed a registration that met its bound (787ms
+				// against 750ms, control#200's first run).
+				if took := lost.Sub(committedAt); took > 3*notReadingHeartbeat {
+					t.Fatalf("the supervisor lost the connection %s after the revocation committed; the bound is %s after the check", took, notReadingHeartbeat)
 				}
 				time.Sleep(3 * notReadingHeartbeat)
 				if n := notReadingDials.Load(); n != 1 {
