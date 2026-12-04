@@ -5,7 +5,12 @@
 // which hostCall builds and nothing else can. It is sent with the operator's
 // own session cookie (same origin: the console and the API share this
 // listener) and nothing else: the console holds no credential and has no
-// path of its own. An answer is one of three things, kept apart because M11 keeps them
+// path of its own. Beside its method and body, a call sends `Content-Type`
+// with a body, `Accept` where it reads JSON, and `Hoplock-Api-Version` only
+// when its caller declares the version it reads (`Call.apiVersion`, M19,
+// 0075): a host's screen declares, per call; Control's own console, which
+// ships with the API it calls, declares nothing and is served the current
+// version. An answer is one of three things, kept apart because M11 keeps them
 // apart: data; a refusal (a 4xx the server meant, with its code); or an
 // outage (a 5xx, or no answer at all) — which is never rendered as a denial.
 
@@ -25,6 +30,36 @@ export interface Call {
   /** A JSON body. */
   body?: unknown;
   signal?: AbortSignal;
+  /**
+   * The north-bound version this call reads (M19), sent as
+   * Hoplock-Api-Version. Absent: none is sent, and the server answers in its
+   * current version — right for Control's own console, which ships with the
+   * API it calls, and for no screen shipped apart from it. A host's screen
+   * declares (docs/API-VERSIONING.md). Sent from v0.62.0 (0075).
+   */
+  apiVersion?: number;
+}
+
+/** The header a call declares its version in (M19); the server names the served version in it too. */
+const API_VERSION_HEADER = "Hoplock-Api-Version";
+
+/**
+ * The headers a call sends beside `Accept`: its declared version, and
+ * `Content-Type` when it has a body. One place for `send` and `download`
+ * alike, so the two cannot drift. A version that is not an integer of at
+ * least 1 is the caller's mistake, thrown before any request; whether an
+ * integer is in range is the server's to say (`400 api_version_unsupported`).
+ */
+function callHeaders(call: Call): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (call.apiVersion !== undefined) {
+    if (!Number.isInteger(call.apiVersion) || call.apiVersion < 1) {
+      throw new Error(`${String(call.apiVersion)} is not an API version: declare an integer of at least 1`);
+    }
+    headers[API_VERSION_HEADER] = String(call.apiVersion);
+  }
+  if (call.body !== undefined) headers["Content-Type"] = "application/json";
+  return headers;
 }
 
 /**
@@ -97,7 +132,7 @@ export class ApiClient {
     const init: RequestInit = {
       method: route.method,
       credentials: "same-origin",
-      headers: call.body !== undefined ? { "Content-Type": "application/json" } : {},
+      headers: callHeaders(call),
       signal: call.signal,
       body: call.body !== undefined ? JSON.stringify(call.body) : undefined,
     };
@@ -154,13 +189,10 @@ export class ApiClient {
     const init: RequestInit = {
       method,
       credentials: "same-origin",
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", ...callHeaders(call) },
       signal: call.signal,
     };
-    if (call.body !== undefined) {
-      init.body = JSON.stringify(call.body);
-      init.headers = { ...init.headers, "Content-Type": "application/json" };
-    }
+    if (call.body !== undefined) init.body = JSON.stringify(call.body);
     let res: Response;
     try {
       res = await this.fetcher(url, init);

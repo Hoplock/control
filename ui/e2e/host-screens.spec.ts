@@ -5,9 +5,11 @@
 // below is held in a browser, through the server, with only an answer
 // substituted where one server cannot produce the state (docs/PROTOCOL.md
 // §8). The screen's images, axe, pseudolocale and mirror checks are the
-// registry's (screens.ts: host-reviews, host-reviews-refused).
+// registry's (screens.ts: host-reviews, host-reviews-refused). From 0075 the
+// screen declares the north-bound version its read was written against, and
+// Control's own console declares none (M19).
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 import { openScreen } from "./open";
 import { FIXTURE_HOST, HOST_CATALOGUE, HOST_ROOT, HOST_SCREENS, REVIEWS, REVIEWS_MODULE, SCREENS, type E2EScreen } from "./screens";
 import { NORTH, type Role } from "./harness";
@@ -119,6 +121,37 @@ test.describe("following a host's screen (0073)", () => {
     const page = await openScreen(browser, screen("host-reviews-refused"), { before: host.before });
     await expect(main(page).locator("[data-state=error]")).toHaveAttribute("data-kind", "refused");
     expect(host.asked.filter((p) => p.endsWith(".js"))).toEqual([]);
+    await page.context().close();
+  });
+});
+
+test.describe("a host's screen declares the version it reads (0075; M19)", () => {
+  test("its read carries the version its module declares and is answered in it; every request of Control's own console carries none", async ({ browser }) => {
+    const asked: Request[] = [];
+    const page = await openScreen(browser, screen("host-reviews"), {
+      before: async (context) => {
+        context.on("request", (r) => {
+          if (new URL(r.url()).pathname.startsWith("/api/v1/")) asked.push(r);
+        });
+      },
+    });
+    // What the module says it reads, from the module the browser loaded.
+    const source = await (await page.request.get(REVIEWS_MODULE)).text();
+    const declared = /const REPORTS_API_VERSION = (\d+);/.exec(source)?.[1];
+    expect(declared, "the fixture's screen names the version it declares").toBeDefined();
+
+    const sent = await Promise.all(
+      asked.map(async (r) => ({
+        path: new URL(r.url()).pathname,
+        declared: (await r.allHeaders())["hoplock-api-version"] ?? null,
+        served: (await r.response())?.headers()["hoplock-api-version"] ?? null,
+      })),
+    );
+    const reads = sent.filter((s) => s.path.endsWith("/reports"));
+    expect(reads).toEqual([{ path: expect.stringMatching(/^\/api\/v1\/tenants\/[^/]+\/reports$/), declared, served: declared }]);
+    const own = sent.filter((s) => !s.path.endsWith("/reports"));
+    expect(own.length, "the shell's own reads were seen").toBeGreaterThan(0);
+    expect(own.filter((s) => s.declared !== null)).toEqual([]);
     await page.context().close();
   });
 });

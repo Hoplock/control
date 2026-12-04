@@ -23,9 +23,10 @@ import (
 // outside it.
 //
 //   - A client declares `Hoplock-Api-Version: N`. A client that declares
-//     nothing is served the current version: that is every client shipped
-//     with the server (the console, policyctl, a host's own), and a client
-//     shipped apart from it declares. Every answer names the version it was
+//     nothing is served the current version: only a client shipped with the
+//     server relies on that (the console, policyctl), and every other client
+//     declares — a host's screens among them, per call, on Control's routes
+//     and the host's own alike (0075). Every answer names the version it was
 //     served in, in the same header.
 //   - A declared version this server does not answer in — older than
 //     MinAPIVersion, newer than APIVersion, or not a number — is refused `400

@@ -192,3 +192,29 @@ describe("one word per concept (item 8, DESIGN.md §9's glossary)", () => {
     });
   }
 });
+
+describe("Control's own console declares no API version (0049, 0075; M19)", () => {
+  // It ships in the same binary as the API it calls, so the version it is
+  // served when it declares none — the current one — is always the one it was
+  // written against. Declaring is for a host's screens, which are written
+  // against one release and served by the one their host pins.
+  const own = walk(src, /\.tsx?$/).filter((f) => /^(screens|shell)\//.test(rel(f)));
+  it("finds the screens and the shell to check", () => {
+    expect(own.some((f) => rel(f).startsWith("screens/"))).toBe(true);
+    expect(own.some((f) => rel(f).startsWith("shell/"))).toBe(true);
+  });
+  for (const file of own) {
+    it(`${rel(file)} sets no apiVersion and names no Hoplock-Api-Version`, () => {
+      const found: string[] = [];
+      const visit = (node: ts.Node) => {
+        if (ts.isIdentifier(node) && node.text === "apiVersion") found.push(`apiVersion at ${node.getStart()}`);
+        if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && /hoplock-api-version/i.test(node.text)) {
+          found.push(`"${node.text}" at ${node.getStart()}`);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(parse(file));
+      expect(found).toEqual([]);
+    });
+  }
+});
