@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -267,6 +268,119 @@ func TestAHostAnswersErrorsInControlsEnvelopeOrNotAtAll(t *testing.T) {
 	north.WriteHostError(rec, httptest.NewRequest("GET", "/", nil), http.StatusNotFound, "report_not_found", nil, "x")
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("WriteHostError outside a host route answered %d, want 500", rec.Code)
+	}
+}
+
+// A version a host's screen declares on a host's route is negotiated as on
+// Control's (0075, M19): withAPIVersion wraps the one router a host's routes
+// are registered in (M27), so the number is Control's — it versions what
+// Control writes there, its envelope and its refusals — and the host's own
+// answer body is the host's, written as the handler wrote it and never
+// projected.
+func TestAHostRouteNegotiatesADeclaredAPIVersionAsControlsRoutesDo(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.New(t)
+	federation, err := identity.NewFederation(st)
+	if err != nil {
+		t.Fatalf("federation: %v", err)
+	}
+
+	// The handler's body is bytes Control has no view of: a member named
+	// like a `since` tag and no trailing newline, so any re-encoding shows.
+	const written = `{"since":"10","declared_by":"nobody"}`
+	called := map[string]int{}
+	handler := func(class string) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			called[class]++
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(written))
+		})
+	}
+	server, err := north.New(withLifecycle(t, st, north.Options{
+		Federation: federation, Grants: newGrants(t, st, access.Options{}),
+		HostProvider: testHostProvider,
+		HostRoutes: []north.HostRoute{
+			{
+				Method: "GET", Pattern: "reviews", Access: north.AccessTenant,
+				Permission: identity.PermAuditRead, Summary: "a test host's reviews", Handler: handler("tenant"),
+			},
+			{
+				Method: "GET", Pattern: "reviews", Access: north.AccessCrossTenant,
+				Permission: identity.PermAuditRead, Summary: "a test host's reviews across tenants", Handler: handler("cross-tenant"),
+			},
+		},
+	}))
+	if err != nil {
+		t.Fatalf("server: %v", err)
+	}
+	if err := server.Ensure(ctx, "tenant-a"); err != nil {
+		t.Fatalf("ensure: %v", err)
+	}
+	cred, _, err := federation.IssueToken(ctx, "tenant-a", identity.TokenRequest{
+		DisplayName: "auditor", Scopes: map[store.Tenant]identity.RoleSet{"tenant-a": {identity.RoleAuditor}},
+	})
+	if err != nil {
+		t.Fatalf("token: %v", err)
+	}
+	get := func(path, declared string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("Authorization", "Bearer "+cred.String())
+		if declared != "" {
+			req.Header.Set(north.APIVersionHeader, declared)
+		}
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+		return rec
+	}
+
+	for _, c := range []struct{ class, path string }{
+		{"tenant", hostPath("tenant-a", "reviews")},
+		{"cross-tenant", testHostCross + "reviews"},
+	} {
+		t.Run(c.class, func(t *testing.T) {
+			// Declared and in range: the host answers, in the version declared.
+			for v := north.MinAPIVersion; v <= north.APIVersion; v++ {
+				declared := strconv.Itoa(v)
+				before := called[c.class]
+				rec := get(c.path, declared)
+				if rec.Code != http.StatusOK || called[c.class] != before+1 {
+					t.Fatalf("declared %s: answered %d, handler called %d times", declared, rec.Code, called[c.class]-before)
+				}
+				if served := rec.Header().Get(north.APIVersionHeader); served != declared {
+					t.Errorf("declared %s: the answer names %q", declared, served)
+				}
+				if body := rec.Body.String(); body != written {
+					t.Errorf("declared %s: body %q, want exactly what the handler wrote, %q", declared, body, written)
+				}
+			}
+			// Undeclared: the current version, as on Control's routes.
+			if rec := get(c.path, ""); rec.Code != http.StatusOK || rec.Header().Get(north.APIVersionHeader) != strconv.Itoa(north.APIVersion) {
+				t.Errorf("undeclared: answered %d, named %q", rec.Code, rec.Header().Get(north.APIVersionHeader))
+			}
+
+			// Outside the range, or not a number: Control's refusal, before the handler.
+			for _, declared := range []string{
+				strconv.Itoa(north.APIVersion + 1), strconv.Itoa(north.MinAPIVersion - 1), "one", "1.5",
+			} {
+				before := called[c.class]
+				rec := get(c.path, declared)
+				if called[c.class] != before {
+					t.Errorf("declared %s: the host's handler was called", declared)
+				}
+				if rec.Code != http.StatusBadRequest {
+					t.Fatalf("declared %s: answered %d, want 400", declared, rec.Code)
+				}
+				e := decodeError(t, rec.Result())
+				if e.Code != north.CodeAPIVersionUnsupported || e.CorrelationID == "" {
+					t.Errorf("declared %s: envelope %+v", declared, e)
+				}
+				if e.Parameters["declared"] != declared ||
+					e.Parameters["min"] != float64(north.MinAPIVersion) || e.Parameters["max"] != float64(north.APIVersion) {
+					t.Errorf("declared %s: parameters %v, want declared, min %d and max %d",
+						declared, e.Parameters, north.MinAPIVersion, north.APIVersion)
+				}
+			}
+		})
 	}
 }
 

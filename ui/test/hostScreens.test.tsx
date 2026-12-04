@@ -210,12 +210,15 @@ const catalogue = (state: HostCatalogue["state"] = "ok"): HostCatalogue => ({
   messages: state === "ok" ? { [`${HOST}:nav.approvals`]: "Approvals", [`${HOST}:approvals.count`]: "{count, plural, one {# request} other {# requests}}" } : {},
 });
 
-function render(node: React.ReactNode, o: { session?: Session; catalogue?: HostCatalogue | null; screens?: HostScreens | null } = {}): string {
+function render(
+  node: React.ReactNode,
+  o: { session?: Session; catalogue?: HostCatalogue | null; screens?: HostScreens | null; api?: ApiClient } = {},
+): string {
   return renderToStaticMarkup(
     <I18nProvider locale="en">
       <HostCatalogueContext.Provider value={o.catalogue === undefined ? catalogue() : o.catalogue}>
         <HostScreensContext.Provider value={o.screens ?? null}>
-          <DeploymentContext.Provider value={deployment(o.session ?? session)}>{node}</DeploymentContext.Provider>
+          <DeploymentContext.Provider value={deployment(o.session ?? session, o.api)}>{node}</DeploymentContext.Provider>
         </HostScreensContext.Provider>
       </HostCatalogueContext.Provider>
     </I18nProvider>,
@@ -405,5 +408,91 @@ describe("a host's routes are called only under its own namespace", () => {
     });
     const down = new ApiClient(async () => new Response("", { status: 502 }));
     expect((await down.hostCall(HOST, { kind: "crossTenant" }, "GET", "x")).kind).toBe("outage");
+  });
+});
+
+describe("a host's screen declares the version each call reads, through the kit (0075; M19, M11)", () => {
+  const screen = screens().screens[0] as HostScreen;
+  type Seen = { url: string; init: RequestInit };
+
+  /** The kit a module is handed over a client whose fetch answers `answer` and records what it was sent. */
+  async function kitOver(name: string, answer: () => Response): Promise<{ kit: HostKit; seen: Seen[] }> {
+    const seen: Seen[] = [];
+    const api = new ApiClient(async (url, init) => {
+      seen.push({ url, init });
+      return answer();
+    });
+    let kit: HostKit | null = null;
+    const url = `${ROOT}${name}.js`;
+    await importScreen(url, async () => ({
+      default: (props: HostScreenProps) => {
+        kit = props.kit;
+        return null;
+      },
+    }));
+    render(<HostScreenView host={HOST} screen={{ ...screen, module: url }} params={{}} />, { api });
+    // Assigned in the module's render, which the compiler cannot see.
+    const handed = kit as HostKit | null;
+    if (handed === null) throw new Error("the module was not rendered");
+    return { kit: handed, seen };
+  }
+
+  // Every path a screen calls the API by: Control's route by name, its own
+  // tenant route and cross-tenant read, and a file the API streams.
+  const paths: [string, (kit: HostKit, apiVersion?: number) => Promise<unknown>][] = [
+    ["kit.api.call", (kit, apiVersion) => kit.api.call("reports", { params: { tenant: "default" }, apiVersion })],
+    ["kit.api.tenant", (kit, apiVersion) => kit.api.tenant("POST", "approvals/42/approve", { body: {}, apiVersion })],
+    ["kit.api.crossTenant", (kit, apiVersion) => kit.api.crossTenant("reports/all", { apiVersion })],
+    ["kit.api.client.download", (kit, apiVersion) => kit.api.client.download("reportGenerate", { params: { tenant: "default" }, body: {}, apiVersion })],
+  ];
+
+  it.each(paths)("%s sends Hoplock-Api-Version when the screen declares it, and none when it does not", async (name, send) => {
+    const { kit, seen } = await kitOver(`declares-${name}`, () => new Response("{}", { status: 200 }));
+    await send(kit, 5);
+    await send(kit);
+    expect(seen).toHaveLength(2);
+    const [declared, undeclared] = seen as [Seen, Seen];
+    expect(new Headers(declared.init.headers).get("Hoplock-Api-Version")).toBe("5");
+    expect(new Headers(undeclared.init.headers).has("Hoplock-Api-Version")).toBe(false);
+    expect(declared.url).toBe(undeclared.url);
+    expect(declared.init.credentials).toBe("same-origin");
+  });
+
+  it("is the kit it was: no new member, and still version 1", async () => {
+    const { kit } = await kitOver("unchanged", () => new Response("{}", { status: 200 }));
+    expect(kit.version).toBe(1);
+    expect(Object.keys(kit.api).sort()).toEqual(["call", "client", "crossTenant", "tenant"]);
+  });
+
+  it("is the screen's own refusal when the server does not answer in the declared version — never the host's failure, never an outage", async () => {
+    const { kit } = await kitOver("too-new", () =>
+      new Response(JSON.stringify({ code: "api_version_unsupported", correlation_id: "c-1", parameters: { declared: "99", min: 1, max: 9 } }), {
+        status: 400,
+      }),
+    );
+    const read = kit.load.fromAnswer(await kit.api.tenant("GET", "reviews", { apiVersion: 99 }));
+    expect(read).toEqual({
+      state: "refused",
+      status: 400,
+      error: { code: "api_version_unsupported", correlation_id: "c-1", parameters: { declared: "99", min: 1, max: 9 } },
+    });
+
+    // The screen renders its read as every screen does, in the kit's frame.
+    const url = `${ROOT}too-new-frame.js`;
+    await importScreen(url, async () => ({
+      default: ({ kit: k }: HostScreenProps) => (
+        <k.components.ScreenFrame load={read} loading={null} empty={null} isEmpty={() => false} onRetry={() => {}}>
+          {() => <p>never</p>}
+        </k.components.ScreenFrame>
+      ),
+    }));
+    const html = render(<HostScreenView host={HOST} screen={{ ...screen, module: url }} params={{}} />);
+    expect(html).toContain('data-host-screen-state="ok"');
+    expect(html).toContain('data-kind="refused"');
+    expect(html).toContain('data-error-code="api_version_unsupported"');
+    expect(html).toContain("This console and the server do not share an API version.");
+    expect(html).not.toContain('data-kind="host"');
+    expect(html).not.toContain('data-kind="outage"');
+    expect(html).not.toContain("never");
   });
 });

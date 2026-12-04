@@ -11,9 +11,19 @@
 // host's words, links to Control's Reports screen under /console/ (a link
 // to the other console names its prefix, DESIGN.md §4), and names a pack
 // that could not list its reports as a gap.
+//
+// It declares the north-bound version its read was written against, as a
+// host's screen should (0075, M19, docs/API-VERSIONING.md): it is served by
+// whichever release of Control its host pins, not the one it was written
+// against, and a declared version is answered in that version or refused
+// `400 api_version_unsupported` — never silently in a newer one. The reports
+// listing and every member read here are version 1's.
 
 const HOST = "hoplock/e2e-fixture";
 const key = (k) => `${HOST}:${k}`;
+
+/** The north-bound version the reports listing was written against. */
+const REPORTS_API_VERSION = 1;
 
 /** Every report every pack lists, a row each. */
 const rowsOf = (listing) => listing.providers.flatMap((p) => p.reports.map((r) => ({ pack: p.provider, report: r })));
@@ -22,7 +32,7 @@ export default function Reviews({ kit }) {
   const { React, components: c, load, i18n } = kit;
   const h = React.createElement;
   const [listing, refresh] = load.useLoad(kit.tenant ? `reviews|${kit.tenant}` : null, (signal) =>
-    kit.api.call("reports", { params: { tenant: kit.tenant }, signal }),
+    kit.api.call("reports", { params: { tenant: kit.tenant }, signal, apiVersion: REPORTS_API_VERSION }),
   );
   const named = (row) => kit.hostText(`${HOST}:reports.${row.pack}.${row.report.report}`);
   const headers = [kit.text(key("reviews.column.review")), kit.text(key("reviews.column.pack")), kit.text(key("reviews.column.formats")), kit.text(key("reviews.column.open"))];

@@ -17,7 +17,9 @@
 //   - Control's locale helpers: the active locale and direction, Control's
 //     own words (`t`), and every date, number and list through Intl (§9);
 //   - the API, as the operator (M2): Control's routes by name, and the
-//     host's own under its namespace, /api/v1/hosts/<host>/ (M27);
+//     host's own under its namespace, /api/v1/hosts/<host>/ (M27). A screen
+//     declares the north-bound version each call reads through
+//     `Call.apiVersion` (M19), on every path here, from v0.62.0 (0075);
 //   - the tenant in scope (M18), and whether the operator holds a permission
 //     there — a courtesy for what to offer, never the control;
 //   - links: under the host's own prefix for its screens, under /console/ for

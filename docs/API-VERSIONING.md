@@ -24,10 +24,21 @@ and it is the proxy's (§4).
 ## Negotiation
 
 - A client declares the version it reads: `Hoplock-Api-Version: N`.
-- A client that declares nothing is served the **current** version. That is
-  every client shipped with the server — the console, `policyctl`, a host's
-  own — and only those should rely on it. **A client shipped apart from the
-  server declares**, always.
+- A client that declares nothing is served the **current** version. Only a
+  client that ships with the API it calls should rely on that — Control's own
+  console and `policyctl`, built from the same release as the server they
+  call. **Every other client declares**, always.
+- **A host's screens declare.** Each is written against one release of
+  Control and served by whichever release its host pins (M15), so a pin bump
+  that moved the version would change the answers under every one of them at
+  once, with nothing to say so. A screen declares the version each call reads,
+  per call, through the kit's `Call.apiVersion` (`ui/src/api/client.ts`, from
+  `v0.62.0`): on Control's routes, on the host's own under
+  `/api/v1/hosts/<host>/`, and for a file the API streams. A host's routes are
+  negotiated by the same middleware as Control's, so a version outside the
+  range is the same `400 api_version_unsupported` there, before the host's
+  handler runs. The number versions what Control writes on that route — its
+  envelope and its refusals — and never the host's own answer body.
 - Every answer carries `Hoplock-Api-Version` naming the version it was served
   in.
 - A declared version the server does not answer in — older than
