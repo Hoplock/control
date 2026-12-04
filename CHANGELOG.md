@@ -31,6 +31,38 @@ What a release is, when one is cut, and what its number promises is decision
 
 ## Unreleased
 
+## v0.62.0
+
+Phase 0075, a host's screen declares its API version through the kit (M2,
+M11, M15, M19, M20, M23, M27). `ext/`, `server/` and the vendored contract
+are untouched, the north-bound API's routes, answers and version are
+unchanged — `versions.north_api` is still `9` and `north_api_min` `1` — and
+there is no migration. The kit is TypeScript, which `make release-check`
+does not diff, so the change is named here.
+
+- **A host's screen can declare the north-bound version each call reads.**
+  `Call` (`ui/src/api/client.ts`) gains `apiVersion?: number`, sent as
+  `Hoplock-Api-Version` on `kit.api.call`, `kit.api.tenant`,
+  `kit.api.crossTenant` and `kit.api.client.download` — Control's routes,
+  the host's own tenant routes and cross-tenant reads, and a file the API
+  streams. The call is answered in that version, and the answer names it in
+  the same header; a version outside the server's range is refused `400
+  api_version_unsupported` with `min` and `max`, which the screen's read
+  returns as a refusal (M11) and the component set shows with that code's
+  sentence. A host's own routes negotiate the header exactly as Control's
+  do, before the host's handler runs; the number versions what Control
+  writes there, never the host's own answer body.
+- **A call that declares nothing sends no `Hoplock-Api-Version`** and is
+  served the current version, as before. Control's own console declares
+  none: it ships with the API it calls. A host's screens are served by
+  whichever release their host pins, and should declare.
+- **`apiVersion` must be an integer of at least `1`.** `0`, a negative, a
+  fraction or `NaN` throws before any request is made, as a path outside a
+  host's routes does.
+- **The kit is unchanged in shape.** No member is added, changed or
+  removed — `apiVersion` reaches every `kit.api` path through `Call`, which
+  each already took — and `KIT_VERSION` is still `1`.
+
 ## v0.61.0
 
 Phase 0074, the relay-registration report (M1, M6, M11, M18, M22, M23). The
