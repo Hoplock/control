@@ -97,7 +97,7 @@ func (s *Server) handleReports(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	entries := s.reports.List(withProviderCaller(r.Context()), ext.Tenant(tenant))
+	entries := s.reports.List(s.withProviderCaller(r.Context()), ext.Tenant(tenant))
 	out := reportListing{Providers: make([]reportProviderView, 0, len(entries))}
 	for _, e := range entries {
 		v := reportProviderView{Provider: e.Provider, Version: e.Version, Reports: []reportView{}}
@@ -164,7 +164,7 @@ func (s *Server) handleReportGenerate(w http.ResponseWriter, r *http.Request) {
 	facts.provider, facts.report, facts.format = logField(body.Provider), logField(body.Report), logField(body.Format)
 	facts.from, facts.to = logField(body.From), logField(body.To)
 
-	g, err := s.reports.Generate(withProviderCaller(r.Context()), ext.Tenant(tenant), report.Request{
+	g, err := s.reports.Generate(s.withProviderCaller(r.Context()), ext.Tenant(tenant), report.Request{
 		Provider: body.Provider, Report: body.Report, From: body.From, To: body.To,
 		Parameters: body.Parameters, Format: body.Format,
 	})

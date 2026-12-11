@@ -96,12 +96,23 @@ func hostReport(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// answerCaller writes what the handler was told about its caller.
+// fleetSizeHeader carries what a test host route read of the fleet's size
+// (0076): the tenants it was handed a count for, as JSON, or the error.
+const fleetSizeHeader = "X-Test-Fleet-Size"
+
+// answerCaller writes what the handler was told about its caller, and in
+// fleetSizeHeader the fleet's size it could read.
 func answerCaller(w http.ResponseWriter, r *http.Request, status int) {
 	caller, ok := north.HostCallerFrom(r.Context())
 	if !ok {
 		north.WriteHostError(w, r, http.StatusInternalServerError, north.CodeInternal, nil, "no caller")
 		return
+	}
+	if size, err := north.HostFleetSizeFrom(r.Context()); err != nil {
+		w.Header().Set(fleetSizeHeader, "error: "+err.Error())
+	} else {
+		raw, _ := json.Marshal(size.ByTenant)
+		w.Header().Set(fleetSizeHeader, string(raw))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
