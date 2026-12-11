@@ -31,6 +31,20 @@ What a release is, when one is cut, and what its number promises is decision
 
 ## Unreleased
 
+## v0.62.1
+
+A dependency fix, with no phase: `ext/`, `server/`, the vendored contract and
+the north-bound API (`versions.north_api` still `9`, `north_api_min` `1`) are
+unchanged, and there is no migration.
+
+- **`github.com/beevik/etree` is `v1.7.1`**, up from `v1.7.0`, which has
+  quadratic complexity in `Element.Text` and `Element.Tail`
+  ([GO-2026-6817](https://pkg.go.dev/vuln/GO-2026-6817)). The SAML broker
+  reaches that code through `Element.Text` while it validates and reads an
+  assertion, so a crafted SAML response could cost it time quadratic in the
+  response's size. A host binary gets the fix by bumping its pin to this
+  release, or by requiring `etree` `v1.7.1` itself.
+
 ## v0.62.0
 
 Phase 0075, a host's screen declares its API version through the kit (M2,
