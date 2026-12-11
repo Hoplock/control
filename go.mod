@@ -3,7 +3,7 @@ module github.com/hoplock/control
 go 1.27.0
 
 require (
-	github.com/beevik/etree v1.7.0
+	github.com/beevik/etree v1.7.1
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/russellhaering/goxmldsig v1.6.1
 	golang.org/x/crypto v0.57.0
