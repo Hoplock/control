@@ -687,6 +687,14 @@ type GrantRequest struct {
 	// RequestedBy and RequestedAt are who asked and when.
 	RequestedBy GrantActor
 	RequestedAt time.Time
+	// RequestedByGroups are the groups Control held for RequestedBy.Subject in
+	// the request's tenant when the request was raised, read from the subject
+	// row in the transaction that inserts it (0077). They are a snapshot, kept
+	// so every submission of the request carries the same groups; empty for a
+	// machine token, for a subject with no row, and for a request raised
+	// before they were kept. They are on the request and not on GrantActor,
+	// which is also a grant's creator and revoker, neither of which needs them.
+	RequestedByGroups []string
 	// WorkflowProvider names the extension deciding it; WorkflowRef is the
 	// workflow's own reference, empty until a submission is confirmed.
 	WorkflowProvider string

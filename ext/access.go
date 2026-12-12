@@ -97,6 +97,19 @@ type GrantRequest struct {
 	// RequestedBy is the subject that submitted the request, which is not
 	// always Subject: an operator may request on someone's behalf. When a
 	// requester asked for themselves, the two are one person.
+	//
+	// For a credential with a person behind it, ID is that person's subject
+	// ID, and Groups are the groups Control held for them in Tenant when it
+	// received the request. They are read from Control's own store, never
+	// from the credential (M7), and copied from the request Control stored,
+	// so a resubmission carries the same groups whatever has changed since.
+	// A machine token has no person behind it: ID is the credential's, and
+	// Groups is empty.
+	//
+	// Subject's Groups, by contrast, are read each time the request is
+	// submitted. Through the requester's own door the two describe one
+	// person, and they differ only when that person's groups changed between
+	// the request and a resubmission.
 	RequestedBy Subject
 	// BreakGlass reports that the credential RequestedBy presented was minted
 	// on the break-glass path (M7). It is copied from the request Control
@@ -172,7 +185,9 @@ type GrantDecision struct {
 //     Control refuses it, because a request nobody decides is a self-grant.
 //
 // A workflow tells the two apart by comparing Subject and RequestedBy, never by
-// another field.
+// another field. Through either door, RequestedBy.Groups are the asker's groups
+// when the request was raised, so a workflow can apply one "who may ask" rule
+// to both.
 //
 // What Control does with each answer (phase 0012):
 //

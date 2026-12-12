@@ -5,6 +5,7 @@ package access
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -77,6 +78,11 @@ func (s *Service) request(ctx context.Context, tenant store.Tenant, actor Actor,
 	// for — and so the request id the workflow must treat as one request is
 	// durable before it is ever sent.
 	err := s.store.InTx(ctx, func(ctx context.Context, tx *store.Store) error {
+		groups, err := askerGroups(ctx, tx, tenant, req.RequestedBy)
+		if err != nil {
+			return err
+		}
+		req.RequestedByGroups = groups
 		if err := tx.GrantRequests().Insert(ctx, tenant, req); err != nil {
 			return err
 		}
@@ -95,6 +101,34 @@ func (s *Service) request(ctx context.Context, tenant store.Tenant, actor Actor,
 	s.announce(ctx, tenant, Event{Name: EventGrantRequested, Actor: actor, Workflow: s.provider, Request: &req, At: now})
 	s.Track(tenant)
 	return s.submit(ctx, tenant, actor, req)
+}
+
+// askerGroups reads the groups Control holds for the person who raised a
+// request, from their subject row in the request's tenant (0077). It is the
+// row a session's groups and Subject's groups come from (M7), read in the
+// transaction that inserts the request, and the request keeps what it read so
+// every submission carries the same groups.
+//
+// A machine token has no person behind it, so no row is read for it, and that
+// holds for a supervisor's token naming a supervising operator too: the
+// operator is written on the records and never matched (0048). A subject with
+// no row has no groups, as Subject has none for a holder who never signed in.
+// Any other error is returned, failing the create as an outage: a request
+// handed over with no groups because a read failed would look like an asker
+// who belongs to nothing (M11).
+func askerGroups(ctx context.Context, tx *store.Store, tenant store.Tenant, asker store.GrantActor) ([]string, error) {
+	if asker.Subject == "" {
+		return nil, nil
+	}
+	row, err := tx.Subjects().Get(ctx, tenant, asker.Subject)
+	switch {
+	case err == nil:
+		return slices.Clone(row.Groups), nil
+	case store.IsNotFound(err):
+		return nil, nil
+	default:
+		return nil, err
+	}
 }
 
 // submit puts a request to the workflow, or puts it again: Submit is
@@ -537,8 +571,13 @@ func (s *Service) workflowRequest(ctx context.Context, tenant store.Tenant, req 
 	requester := ext.Subject{ID: req.RequestedBy.Subject}
 	if requester.ID == "" {
 		// A machine token has no person behind it; its credential is who
-		// asked.
+		// asked, and it has no groups.
 		requester.ID = req.RequestedBy.Principal
+	} else if len(req.RequestedByGroups) > 0 {
+		// From the STORED request, as BreakGlass is: the groups held when it
+		// was raised, so a resubmission carries the same whatever has changed
+		// since (0077). Subject's groups above are read afresh each time.
+		requester.Groups = slices.Clone(req.RequestedByGroups)
 	}
 
 	return ext.GrantRequest{
