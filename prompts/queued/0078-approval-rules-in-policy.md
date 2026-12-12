@@ -1,4 +1,4 @@
-# 0077 — Approval rules in the policy bundle
+# 0078 — Approval rules in the policy bundle
 
 ## Read first
 - `docs/PROTOCOL.md`: the session workflow. Read §3 on `ext/` as a
@@ -61,7 +61,7 @@
   item 1. It is the need this phase answers. Cite its decision by id, never
   restated: **E8**. Item 2 of the same section is a separate request
   (`enterprise-PR#101-asker-groups-on-a-grant-request.md`) and is **not this
-  phase**.
+  phase**: it is 0077, which runs before this one (see "Out of scope").
 
 ## Why this phase exists
 `hoplock/enterprise` asked for it, in enterprise#101 (Enterprise's 0003,
@@ -288,8 +288,8 @@ compatible. If it does not, stop and say so: that would be a MINOR with
   paragraph: where the rule comes from, that a resubmission carries the same
   one, and that Control evaluates none of it.
 - **Store.**
-  - Migration `0027_grant_request_policy.sql` (the next number; 0076 adds
-    none). It adds three NULL columns to `grant_requests`:
+  - Migration `0028_grant_request_policy.sql` (the next number; 0077 adds
+    `0027`). It adds three NULL columns to `grant_requests`:
     - `policy_version bigint`: NULL when no bundle was active;
     - `policy_digest text`;
     - `approval_rule jsonb`: NULL when the bundle declared none.
@@ -351,10 +351,11 @@ compatible. If it does not, stop and say so: that would be a MINOR with
 
 ## Out of scope
 - **The asker's groups** (`RequestedBy.Groups`). That is the other request
-  from enterprise#101, queued separately. Until it lands, a group in
-  `requesters` matches only a person asking for themselves (`Subject` carries
-  groups, `RequestedBy` does not). The `ext` comment says "by one of its
-  Groups" and stays true when they arrive.
+  from enterprise#101, and 0077 fills them before this phase runs: the groups
+  Control held for the person who asked, snapshotted on the request, and none
+  for a machine token. So a group in `requesters` matches through either door
+  from this phase's first release, and the `ext` comment's "by one of its
+  Groups" is true as written. Nothing here changes how they are read.
 - **A default rule** for every scope the bundle declares no approval for.
   Enterprise's configuration has one (`*`). A nil `Approval` is the workflow's
   to answer (E8), and a bundle's scopes are keyed by name. If Enterprise needs
@@ -411,7 +412,7 @@ compatible. If it does not, stop and say so: that would be a MINOR with
 
 ## Definition of Done & hand-off
 Follow `docs/PROTOCOL.md`. Move this prompt to `implemented/` and add
-`docs/learnings/0077-approval-rules-in-policy-learnings.md`. Its summary says:
+`docs/learnings/0078-approval-rules-in-policy-learnings.md`. Its summary says:
 - `scopes.<name>.approval` is validated at publish, and is inert without a
   workflow, which the report says;
 - a request records the active bundle's version and the rule, snapshotted,
