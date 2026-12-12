@@ -8,7 +8,7 @@
 // the package it starts it with. hoplock-control itself is one call to [Main]
 // with zero [Options], so there is one start-up path and not two that drift.
 //
-// A host gets five things, and nothing else:
+// A host gets six things, and nothing else:
 //
 //  1. Control's whole command line — the daemon and every subcommand — through
 //     [Main], so an Enterprise binary can migrate, seed and verify without
@@ -24,6 +24,9 @@
 //     north-bound listener, whose catalogue Control's shell loads (M27, M21)
 //     and whose screens it lists and renders in its own chrome ([ServeShell]
 //     answers their deep links).
+//  6. A count of the proxies enrolled with the deployment ([ReadFleetSize]),
+//     read in-process: inside its routes, for the tenants each request
+//     covers, and on the daemon from [Options.Started], for every tenant.
 //
 // THIS PACKAGE IS A COMPATIBILITY PROMISE, exactly as ext is: every exported
 // identifier here is something a host builds against, and changing one breaks
@@ -87,7 +90,7 @@ type Options struct {
 	// /api/v1/hosts/<Provider>/ (see Route). It is <owner>/<name>, each
 	// lower-case letters, digits and hyphens: "hoplock/enterprise".
 	// Required when Routes, HostSections or ErrorCodes is non-empty or
-	// Console is set; ext.ProviderControl is refused. The host's console is
+	// Console or Started is set; ext.ProviderControl is refused. The host's console is
 	// under /host-console/<Provider>/ (see Console).
 	Provider string
 
@@ -121,6 +124,21 @@ type Options struct {
 	// Console is the host's console. See Console. Nil is none, and Control's
 	// shell then names no host and requests nothing under /host-console/.
 	Console *Console
+
+	// Started, when set, is called once by the daemon, never by a
+	// subcommand. It runs after the registry is sealed and the registered
+	// action handler and identity sync are started, and before either
+	// listener opens.
+	//
+	// ctx is the server's lifetime. It is cancelled when the daemon stops,
+	// and ReadFleetSize answers on it, and on every context derived from
+	// it, for every tenant. Started must return promptly: a host that keeps
+	// running starts its own goroutines on ctx.
+	//
+	// A Started that panics or has not returned within 30 seconds is
+	// logged at ERROR, and Control serves regardless. Access must not
+	// depend on a host's start-up work.
+	Started func(ctx context.Context)
 }
 
 // host forwards Options into Control's internals, field for field.
@@ -153,6 +171,7 @@ func (o Options) host() daemon.Host {
 		Routes:     routes,
 		ErrorCodes: o.ErrorCodes,
 		Console:    console,
+		Started:    o.Started,
 	}
 }
 

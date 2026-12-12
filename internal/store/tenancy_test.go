@@ -863,3 +863,58 @@ func totalRepositoryMethods() int {
 	}
 	return n
 }
+
+// storeTenantless is every exported method of *Store that is not a repository
+// accessor, each with why it may name no tenant. A method added to *Store is
+// added here, with its reason, in the same commit — and the test below is what
+// makes that a decision rather than an accident: a method on *Store is outside
+// repositoryInterfaces, so TestRepositoryMethodsTakeATenant cannot see it.
+var storeTenantless = map[string]string{
+	"Close":          "closes the pool; reads nothing",
+	"Pool":           "the pool itself, for the event plane's LISTEN connection",
+	"InTx":           "a transaction; every read inside it is through a repository that names its tenant",
+	"Migrate":        "the schema, which no tenant owns",
+	"PlanMigrations": "the schema, which no tenant owns",
+	"SchemaVersion":  "the schema, which no tenant owns",
+	// The one read of tenant-owned rows that names no tenant (0076): a
+	// number per tenant, never a row, read only by internal/instance and
+	// projected onto a request's tenants before a handler sees it (M18, M24).
+	// architecture_test.go holds who may call it.
+	"EnrolledProxiesByTenant": "a count of enrolled proxies per tenant, never a row",
+}
+
+// The store reads across tenants in one place only (M12, M18). Every exported
+// method of *Store is a repository accessor — whose methods name their tenant,
+// or the deployment's, which reads no tenant's rows — or one of
+// storeTenantless, each with its reason.
+func TestTheStoreReadsAcrossTenantsOnceOnly(t *testing.T) {
+	t.Parallel()
+
+	deployment := reflect.TypeOf((*DeploymentRepository)(nil)).Elem()
+	typ := reflect.TypeOf(&Store{})
+	seen := map[string]bool{}
+	for i := range typ.NumMethod() {
+		m := typ.Method(i)
+		if m.Type.NumIn() == 1 && m.Type.NumOut() == 1 {
+			out := m.Type.Out(0)
+			if _, ok := repositoryInterfaces[out.Name()]; ok && out.PkgPath() == typ.Elem().PkgPath() {
+				continue
+			}
+			if out == deployment {
+				continue
+			}
+		}
+		if _, ok := storeTenantless[m.Name]; !ok {
+			t.Errorf("Store.%s is neither a repository accessor nor listed in storeTenantless: "+
+				"a store method that names no tenant can read across tenants (M18). Put the read on a "+
+				"repository that names its tenant, or list it with the reason it cannot", m.Name)
+			continue
+		}
+		seen[m.Name] = true
+	}
+	for name := range storeTenantless {
+		if !seen[name] {
+			t.Errorf("storeTenantless lists %s, which Store does not have", name)
+		}
+	}
+}

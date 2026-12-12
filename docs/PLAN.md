@@ -455,8 +455,19 @@ decision.
   `deployment_nodes` (its nodes' reports) and `supervision_log` (the feed it
   sends its operator's supervisor). Keying those by tenant would give one
   deployment an identity per tenant. Their repository,
-  `store.DeploymentRepository`, is the one whose methods name no tenant, and it
-  reads no tenant's rows.
+  `store.DeploymentRepository`, is the one repository whose methods name no
+  tenant, and it reads no tenant's rows.
+
+  **One query reads tenant-owned rows without naming a tenant**, and it is not
+  on a repository: `store.EnrolledProxiesByTenant` (0076), the enrolled
+  proxies counted per tenant across the deployment. It returns a number per
+  tenant and never a row. The deployment's tenant set holds only the tenants
+  it has served, so counting tenant by tenant over it would undercount a fleet
+  enrolled before its first request. `internal/instance` is its one reader,
+  and a host sees the count only projected onto the tenants its request covers
+  (M18, M24). Every other exported method of `*store.Store` is a repository
+  accessor or names no tenant's data, and `TestTheStoreReadsAcrossTenantsOnceOnly`
+  fails the build on any addition not listed with its reason.
 
   **Amended by M18**, which makes tenancy a dimension a caller selects rather
   than a constant the process is configured with. M12 bought the column; M18
@@ -528,11 +539,14 @@ decision.
   of tenants Control resolves (M24) — mounted in Control's own route table, in
   a namespace of their own (M27), behind its authentication, tenant
   resolution and RBAC (M2, M18), naming permissions Control defines, and answering in Control's error envelope with
-  codes the host declares — and the host's console, mounted under its own
+  codes the host declares — the host's console, mounted under its own
   `/host-console/<provider>/` (M27), whose catalogue Control's shell loads so
   that what the host registers is named in the host's words (M21), and whose
   screens the shell lists in its navigation and renders in its own chrome,
-  built from Control's component set (M20).
+  built from Control's component set (M20) — and a start-up call on the
+  daemon (`Started`), on whose context, as inside its routes for the tenants
+  each request covers, the host reads how many proxies are enrolled
+  (`server.ReadFleetSize`, 0076).
   `hoplock-control` is the same call with nothing added, so
   there is one start-up path and not two that drift. Two invariants make that
   work, and both are enforced by tests rather than by intention:
@@ -2257,20 +2271,26 @@ for nothing.
   through it, which today is the single-node cluster coordinator.
 - **`server`** — how a host binary starts Control (M15), and the second of the
   module's two public packages: a compatibility promise exactly as `ext` is. It
-  is a façade — `Main`, `Run`, `Options`, `Route`, `Access`, `Console`,
-  `ServeShell`, `Caller`, `CallerFrom`, `WriteError`, `ReadList`, `List` (with
-  `List.Write`), `DefaultListLimit` and `MaxListLimit`, forwarding into
-  `internal/daemon` and `internal/httpapi/north`, where every check a host can
-  fail lives. A host gets Control's whole command line, top-level
-  configuration sections of its own, north-bound routes of its own behind
-  Control's middleware — tenant routes and cross-tenant reads (M24), under
-  `/api/v1/hosts/<provider>/` and nowhere else (M27) — Control's error
-  envelope, and a console of its own (`Options.Console`: patterns, the keys
+  is a façade — `Main`, `Run`, `Options` (with `Options.Started`), `Route`,
+  `Access`, `Console`, `ServeShell`, `Caller`, `CallerFrom`, `WriteError`,
+  `ReadList`, `List` (with `List.Write`), `DefaultListLimit`,
+  `MaxListLimit`, `ReadFleetSize`, `FleetSize` and `ErrNoFleetSize`,
+  forwarding into `internal/daemon` and `internal/httpapi/north`, where every
+  check a host can fail lives. A host gets Control's whole command line,
+  top-level configuration sections of its own, north-bound routes of its own
+  behind Control's middleware — tenant routes and cross-tenant reads (M24),
+  under `/api/v1/hosts/<provider>/` and nowhere else (M27) — Control's error
+  envelope, a console of its own (`Options.Console`: patterns, the keys
   of its catalogue, whether it offers screens, one handler) under
   `/host-console/<provider>/` and nowhere else, served without Control's
   authentication as Control's console is, whose catalogue Control's shell
   loads and whose screens it lists and renders, each deep link to one
-  answered with Control's page through `ServeShell`. Its lists
+  answered with Control's page through `ServeShell` — and a count of the
+  proxies enrolled with the deployment (`ReadFleetSize`, 0076): inside its
+  routes and a report provider's calls for exactly the tenants the request
+  covers, projected by north before the handler sees it (M18, M24), and on the
+  context the daemon hands `Options.Started` for every tenant;
+  `ErrNoFleetSize` everywhere else. Its lists
   answer in Control's bounded shape (M26.7): `ReadList` and `List.Write` go
   through north's `ReadHostPage` and `WriteHostPage` into the same `readPage`
   and page body Control's lists use, so one codec, one limit rule and one set
@@ -2286,7 +2306,12 @@ for nothing.
   subcommand dispatch, both listeners, and the wiring of every service,
   including starting the registered action handler and the registered
   identity sync after the registry is sealed and before either listener opens,
-  and stopping them before they drain. Every
+  and stopping them before they drain, and then calling a host's
+  `Options.Started` once, before either listener opens, on a context that is
+  the server's lifetime and carries the deployment-wide read of the fleet's
+  size (0076). A `Start` and `Started` alike that panics or has not returned in
+  30 seconds is logged at ERROR and Control serves; no subcommand calls
+  `Started`. Every
   way a host can be wrong is refused before the configuration file is read, a
   database opened or a port bound. A host's configuration sections are accepted
   by every subcommand, and handed to the host, before the registry is sealed,
@@ -2306,7 +2331,12 @@ for nothing.
   (`deployment_nodes`) every `instance.report_interval`; health is computed on
   demand through a store pool of its own (`instance.health_connections`) at most
   once per `instance.health_interval`, so no poller can reach a connection the
-  decision path needs (M5). It is a *client* of something above it, which makes
+  decision path needs (M5). The enrolled count a host reads
+  (`CountEnrolled`, 0076) is made the same way, through the same pool and at
+  most once per the same interval, every caller inside it sharing one count
+  made on a context of its own, a failure returned and never kept; it is every
+  tenant's, and north projects it onto a request's tenants before a handler
+  sees it. It is a *client* of something above it, which makes
   it the only package here that dials outward on the management plane; it may
   never be reachable from the decision path, and a test drives authorize while
   the supervisor is absent, unreachable, failing and hanging, and while a
@@ -4646,7 +4676,7 @@ One prompt = one PR = one phase (see `prompts/queued/`).
 | 0073 | A host's screens in Control's shell | **Built, `v0.60.0`.** `server.Console.Screens` (a manifest at `/host-console/<provider>/screens.json`, whose being served is refused at start-up when absent, and whose entries the shell judges) and `server.ServeShell` (a host's fallback answers a deep link to one of its screens with Control's page); the page names the manifest (`data-host-screens`) only when one is offered. The shell lists each accepted entry — `path`, `nav`, `permission` (one of Control's), `module`, `density` — after Control's own, for a holder of its permission, under the host's prefix and in the host's words; drops and names an entry outside the prefix or naming a permission Control lacks; names a manifest that cannot be loaded as a gap; and renders a screen by a same-origin `import()` of its module, handing its default export a kit (`ui/src/host/kit.ts`: Control's React, the component set, the host's catalogue with values, locale helpers, the API client — Control's routes and the host's — the tenant and links). An operator without the permission is refused without the module; a module that fails is the host's error state with a retry. The fixture host offers Access reviews to `grant:approve`, held to DESIGN.md §10's checks as `host-reviews` (M27, M15, M20, M21, M11, M23) |
 | 0074 | The relay-registration report | **Built, `v0.61.0`.** The contract re-vendored at `4.8.0` (`Hoplock/proxy#83`, `policy_version` still `6`) and `POST /v1/proxies/{proxy_id}/relay-registrations/report` served south-bound (§4, "Relay registrations"): authenticated as the configuration routes are, with `401` for another proxy's id, `404 not_enrolled` and `400` for a malformed set; each report the hub's replacement set through `ReplaceForUpstream`, never a heartbeat and never liveness; `report_after_seconds` a third of `fleet.relay_registration_ttl` and never `0`; the edge rule and the endpoint's answers in the conformance suite; the e2e topology's seeded registration and year-long TTL retired with the proxy pin moved, and a registration proven to drop by report and by age (`registrant_stops`, `hub_dies`). Queued by the sync that followed `Hoplock/proxy#83` (M1, M6, M11, M22, M18, M23) |
 | 0075 | A host's screen declares its API version through the kit | **Built, `v0.62.0`.** `Call.apiVersion` on the console's API client (`ui/src/api/client.ts`), sent as `Hoplock-Api-Version` by `call`, `hostCall` and `download` when a call declares it and never otherwise, a value that is not an integer of at least `1` thrown before any request; so a host's screen declares, per call, the north-bound version it reads on every `kit.api` path — Control's routes, its own tenant routes and cross-tenant reads, and a streamed file — with no new kit member and `KIT_VERSION` still `1`. A version outside the range is the screen's own `400 api_version_unsupported` (M11); a host's routes negotiate it in the same middleware as Control's, which a test now holds; Control's own console still declares none (0049); the fixture host's screen declares, and the browser checks see it sent; `docs/API-VERSIONING.md` names a host's screens among the clients that declare. No server behaviour changes and no north-bound version moves. Raised by `Hoplock/enterprise#97` (M19, M2, M11, M15, M20, M27, M23) |
-| 0076 | A host reads how many proxies are enrolled | `server.ReadFleetSize` and `server.FleetSize` (`Total`, `ByTenant`, `ObservedAt`): the proxies enrolled with the deployment, the fleet summary's `enrolled` and no second definition, counted in-process through `internal/instance`'s health pool at most once per `instance.health_interval` and never capped (M5). It answers wherever `server.CallerFrom` does, for exactly the tenants the request covers, never a total over others (M18, M24, M19); and on the context `server.Options.Started` hands a host, for every tenant. `Started` is called once on the daemon, after the seal and the identity sync's start and before either listener opens, and Control serves whatever it does. `server.ErrNoFleetSize` is the answer anywhere else. It names no licence or limit (M14). No `ext` or north-bound change. Raised by `Hoplock/enterprise#100` (M15, M18, M24, M19, M5, M14, M6, M23) |
+| 0076 | A host reads how many proxies are enrolled | **Built, `v0.63.0`.** `server.ReadFleetSize` and `server.FleetSize` (`Total`, `ByTenant`, `ObservedAt`), and `server.ErrNoFleetSize`: the proxies enrolled with the deployment, the fleet summary's `enrolled` and no second definition (a test holds the two equal over the same rows), counted by `instance.Service.CountEnrolled` through the health pool, at most once per `instance.health_interval` on each node, shared by every caller inside it, a failure returned and never kept, and never capped (M5). The count is one grouped query, `store.EnrolledProxiesByTenant`, the one read of tenant-owned rows that names no tenant (M12): a number per tenant and never a row, read by `internal/instance` alone. It answers wherever `server.CallerFrom` does, projected by `internal/httpapi/north` onto exactly the tenants the request covers, never a total over others (M18, M24, M19); and on the context `server.Options.Started` hands a host, for every tenant, until the daemon stops. `Started` is called once on the daemon, after everything Control starts and before either listener opens, never by a subcommand, and one that panics or has not returned in 30 seconds is logged (`host_started_failed`) while Control serves; it needs `Provider`. Source tests hold who may call the store read, the whole count and its deployment-wide reader. It names no licence or limit (M14). No `ext`, north-bound or migration change. Raised by `Hoplock/enterprise#100` (M15, M18, M24, M19, M12, M5, M14, M6, M23) |
 | 0077 | Approval rules in the policy bundle | `scopes.<name>.approval` in a tenant's bundle — `requesters`, `approvals` (`{from: {groups, subjects}, count}`, every entry met, one person one seat), `rejections`, `self_approval`, `max_window`, `break_glass` (`decide` · `approve`) — validated at publish with seven `scope.approval_*` codes, its groups held to `groups:` (M3), diffed and activated with the bundle, and evaluated by nothing in Control (M15). A request records the bundle active in its own transaction and that scope's rule, snapshotted (`grant_requests.policy_version`, `policy_digest`, `approval_rule`, migration `0027`), and a source that does not parse is an outage (M11). `ext.GrantRequest.Policy` (`ext.PolicyBundleRef`) and `.Approval` (`ext.GrantApprovalRule`) carry them, copied from the stored request so a resubmission carries the same. The administrator's request read shows both and the requester's own door neither. The advice `grant.approval_without_workflow` is shown while no workflow is registered. `north_api` moves by one. Decisions, simulation and explain are unchanged (M10). Raised by `Hoplock/enterprise#101` (M10, M3, M15, M16, M11, M5, M18, M21, M23) |
 
 > **Audits are not in this table, and not in the queue.**

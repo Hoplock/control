@@ -144,9 +144,12 @@ func HostCallerFrom(ctx context.Context) (HostCaller, bool) {
 // withProviderCaller is ctx carrying its request's caller for a call into a
 // registered provider (0044), under a key of its own: [HostCallerFrom] answers
 // inside the call, and [WriteHostError] — which reads only a host route's
-// request — still refuses, because a provider call is not a host route.
-func withProviderCaller(ctx context.Context) context.Context {
-	return context.WithValue(ctx, ctxKeyProviderCaller, callerOf(ctx))
+// request — still refuses, because a provider call is not a host route. It
+// carries a read of the fleet's size projected onto the caller's tenant
+// (0076), as a host route's request does.
+func (s *Server) withProviderCaller(ctx context.Context) context.Context {
+	caller := callerOf(ctx)
+	return s.withFleetSize(context.WithValue(ctx, ctxKeyProviderCaller, caller), caller)
 }
 
 // WriteHostError answers a host route's request in this surface's envelope
@@ -382,12 +385,15 @@ func checkHostPattern(prefix, pattern string) error {
 }
 
 // withHostRequest builds the caller projection for a request the middleware
-// has already authenticated, resolved and checked.
+// has already authenticated, resolved and checked, and the read of the
+// fleet's size projected onto what it covers (0076).
 func (s *Server) withHostRequest(r *http.Request, provider string) context.Context {
 	ctx := r.Context()
-	return context.WithValue(ctx, ctxKeyHost, &hostRequest{
-		caller: callerOf(ctx), provider: provider, codes: s.codes, log: s.log,
+	caller := callerOf(ctx)
+	ctx = context.WithValue(ctx, ctxKeyHost, &hostRequest{
+		caller: caller, provider: provider, codes: s.codes, log: s.log,
 	})
+	return s.withFleetSize(ctx, caller)
 }
 
 // callerOf projects what the middleware resolved on ctx into a HostCaller.

@@ -18,6 +18,7 @@ import (
 	"github.com/hoplock/control/internal/contract"
 	"github.com/hoplock/control/internal/decision"
 	"github.com/hoplock/control/internal/fleet"
+	"github.com/hoplock/control/internal/httpapi/north"
 	"github.com/hoplock/control/internal/httpapi/south"
 	"github.com/hoplock/control/internal/identity"
 	"github.com/hoplock/control/internal/provision"
@@ -437,6 +438,18 @@ func serve(ctx context.Context, cfg *config.Config, st *store.Store, extensions 
 				log.Warn("sink delivery did not stop inside the shutdown grace", "error", err)
 			}
 		}()
+	}
+
+	// The host's start-up call (0076), once, after everything above has
+	// started and before either listener opens. Its context is the server's
+	// lifetime, cancelled when this returns, and carries the deployment-wide
+	// read of the fleet's size: the host's own code, so nothing is filtered.
+	// A Started that panics or does not return in time is logged, and Control
+	// serves regardless.
+	if h.Started != nil {
+		startedCtx, stopStarted := context.WithCancel(ctx)
+		defer stopStarted()
+		callStarted(north.WithDeploymentFleetSize(startedCtx, self), h.Provider, h.Started, log)
 	}
 
 	errs := make(chan error, 2)

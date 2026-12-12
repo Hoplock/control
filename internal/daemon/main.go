@@ -51,6 +51,11 @@ type Host struct {
 	// Console is the host's console, mounted under its own
 	// /host-console/<Provider>/ (M27). Nil is none.
 	Console *HostConsole
+	// Started is called once by the daemon, after the registered action
+	// handler and identity sync are started and before either listener
+	// opens, on a context carrying the deployment-wide read of the fleet's
+	// size (0076). No subcommand calls it. Nil is none.
+	Started func(ctx context.Context)
 }
 
 // HostConsole is a host's console as server.Console hands it over: north's
@@ -103,9 +108,9 @@ func (h Host) shellHost() console.Host {
 
 // Validate refuses a host that Control cannot start.
 func (h Host) Validate() error {
-	hosted := len(h.Routes) > 0 || len(h.Sections) > 0 || len(h.ErrorCodes) > 0 || h.Console != nil
+	hosted := len(h.Routes) > 0 || len(h.Sections) > 0 || len(h.ErrorCodes) > 0 || h.Console != nil || h.Started != nil
 	if hosted && strings.TrimSpace(h.Provider) == "" {
-		return fmt.Errorf("server: a host that adds routes, configuration sections, error codes or a console must name itself in Provider, so an operator can tell what is not Control's")
+		return fmt.Errorf("server: a host that adds routes, configuration sections, error codes, a console or Started must name itself in Provider, so an operator can tell what is not Control's")
 	}
 	if h.Provider == ext.ProviderControl {
 		return fmt.Errorf("server: Provider %q is Control's own name; a host names itself", ext.ProviderControl)

@@ -47,9 +47,10 @@ type PlaneSource interface {
 
 // Options configure a Service.
 type Options struct {
-	// Store is read for health and written for node reports. It SHOULD be
-	// a pool of its own (store.WithMaxConns), so that health never holds a
-	// connection the authorize path needs (M5). Required.
+	// Store is read for health and for the enrolled count, and written for
+	// node reports. It SHOULD be a pool of its own (store.WithMaxConns), so
+	// that neither ever holds a connection the authorize path needs (M5).
+	// Required.
 	Store *store.Store
 	// Coordinator is the cluster coordinator: who this node is, who the
 	// members are. Required.
@@ -93,6 +94,14 @@ type Service struct {
 	base      *Health // deployment + nodes, no fleet
 	baseAt    time.Time
 	fleets    map[store.Tenant]fleetEntry
+
+	// The enrolled count (0076): its own lock, so that counting never waits
+	// on health's computation nor health on it. countEnrolled is
+	// Options.Store's read; a test replaces it to watch the queries.
+	countMu       sync.Mutex
+	counted       *EnrolledCount
+	counting      *enrolledFlight
+	countEnrolled func(context.Context) (map[store.Tenant]int, error)
 }
 
 type fleetEntry struct {
@@ -130,11 +139,12 @@ func New(o Options) (*Service, error) {
 		o.Now = time.Now
 	}
 	return &Service{
-		o:         o,
-		tenants:   NewTenants(o.Store, o.Now),
-		listeners: map[string]bool{},
-		jobs:      map[string]bool{},
-		fleets:    map[store.Tenant]fleetEntry{},
+		o:             o,
+		tenants:       NewTenants(o.Store, o.Now),
+		listeners:     map[string]bool{},
+		jobs:          map[string]bool{},
+		fleets:        map[store.Tenant]fleetEntry{},
+		countEnrolled: o.Store.EnrolledProxiesByTenant,
 	}, nil
 }
 

@@ -261,3 +261,61 @@ func scanProxy(op string, row rowScanner) (Proxy, error) {
 	p.DeclaredCapabilities = caps
 	return p, nil
 }
+
+// EnrolledProxiesByTenant counts the proxies in the enrolled state, per tenant,
+// across every tenant (0076).
+//
+// THIS IS THE ONE READ OF TENANT-OWNED ROWS THAT NAMES NO TENANT, and it is
+// not on ProxyRepository for that reason: every repository method takes its
+// tenant (TestRepositoryMethodsTakeATenant), and this one cannot. A host
+// reads how many proxies are enrolled with the deployment (server.ReadFleetSize),
+// the deployment's own code reads every tenant's, and the deployment's tenant
+// set holds only the tenants it has served, so counting tenant by tenant over
+// it would miss a fleet enrolled before its first request: a low number,
+// which is worse than none.
+//
+// It is narrow on purpose. It returns a number per tenant and never a row, a
+// tenant with none enrolled is absent rather than zero, and it is read only
+// by internal/instance, which caches it for the health interval through the
+// health pool (M5); the north-bound transport projects it onto a request's
+// tenants before any handler sees it (M18, M24). Three tests hold that:
+// TestTheStoreReadsAcrossTenantsOnceOnly here, and in architecture_test.go
+// the guards on who calls this and who calls the cached count.
+//
+// "Enrolled" is fleet.FleetSummary's Enrolled: the enrollment state and
+// nothing else, liveness irrelevant. A test holds the two equal over the same
+// rows.
+func (s *Store) EnrolledProxiesByTenant(ctx context.Context) (map[Tenant]int, error) {
+	const op = "store.EnrolledProxiesByTenant"
+
+	ctx, cancel := s.withTimeout(ctx)
+	defer cancel()
+
+	// Off the decision path (M5): one grouped count, through the pool the
+	// caller holds, at most once per interval on each node.
+	rows, err := s.db.Query(ctx, `
+		SELECT tenant, count(*)
+		FROM proxies
+		WHERE enrollment_state = $1
+		GROUP BY tenant`, string(EnrollmentEnrolled))
+	if err != nil {
+		return nil, wrap(op, err)
+	}
+	defer rows.Close()
+
+	out := map[Tenant]int{}
+	for rows.Next() {
+		var (
+			tenant string
+			n      int64
+		)
+		if err := rows.Scan(&tenant, &n); err != nil {
+			return nil, wrap(op, err)
+		}
+		out[Tenant(tenant)] = int(n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, wrap(op, err)
+	}
+	return out, nil
+}
