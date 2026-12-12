@@ -489,3 +489,117 @@ func TestTheTenantSetGuardActuallyCatchesOne(t *testing.T) {
 		t.Errorf("the guard found %v, want %v: only the identity package's tests are exempt", got, want)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// the fleet's size reaches a host projected, never whole (0076)
+// ---------------------------------------------------------------------------
+//
+// The enrolled count is every tenant's. A host is handed it through
+// server.ReadFleetSize, projected onto the tenants its request covers (M18,
+// M24), and whole only on the context the daemon hands Options.Started, which
+// no request reaches. Three names carry that, and each has the callers it may
+// have and no others:
+//
+//   - store's EnrolledProxiesByTenant, the one read of tenant-owned rows that
+//     names no tenant, is read by internal/instance alone, which caches it;
+//   - instance's CountEnrolled, the whole count, is asked by north's
+//     projection alone, so neither north's handlers nor server can hand a
+//     handler the count unprojected;
+//   - north's WithDeploymentFleetSize, the whole count's reader, is built by
+//     the daemon alone, on Started's context.
+
+// fleetSizeGuards are those three: the name, where it may be referenced, and
+// the directory whose tests are exempt.
+var fleetSizeGuards = []struct {
+	name        string
+	allowed     func(file string) bool
+	exemptTests string
+	why         string
+}{
+	{
+		name: "EnrolledProxiesByTenant",
+		allowed: func(f string) bool {
+			return strings.HasPrefix(f, "internal/instance/") && !strings.HasSuffix(f, "_test.go")
+		},
+		exemptTests: "internal/store",
+		why:         "it reads every tenant's rows; internal/instance caches it and nothing else reads it (M12, M18)",
+	},
+	{
+		name:        "CountEnrolled",
+		allowed:     func(f string) bool { return f == "internal/httpapi/north/fleetsize.go" },
+		exemptTests: "internal/instance",
+		why:         "it is every tenant's count; north's projection is the only way a host reaches it (M18, M24)",
+	},
+	{
+		name:        "WithDeploymentFleetSize",
+		allowed:     func(f string) bool { return f == "internal/daemon/serve.go" },
+		exemptTests: "internal/httpapi/north",
+		why:         "it hands out every tenant's count; only the daemon's hand-over to Options.Started may carry it",
+	},
+}
+
+func checkFleetSizeGuards(t *testing.T, root string) []string {
+	t.Helper()
+	var bad []string
+	for _, g := range fleetSizeGuards {
+		for _, ref := range referencesTo(t, root, g.name, g.exemptTests) {
+			file, _, _ := strings.Cut(ref, ":")
+			if !g.allowed(file) {
+				bad = append(bad, g.name+" at "+ref+": "+g.why)
+			}
+		}
+	}
+	sort.Strings(bad)
+	return bad
+}
+
+func TestTheFleetsSizeReachesAHostProjectedOnly(t *testing.T) {
+	if bad := checkFleetSizeGuards(t, "."); len(bad) > 0 {
+		t.Fatalf("the enrolled count is reached where it may not be:\n  %s", strings.Join(bad, "\n  "))
+	}
+	// And each guard is guarding something: every name has its caller.
+	for _, g := range fleetSizeGuards {
+		if refs := referencesTo(t, ".", g.name, g.exemptTests); len(refs) == 0 {
+			t.Errorf("%s is referenced nowhere, so its guard holds nothing", g.name)
+		}
+	}
+}
+
+func TestTheFleetSizeGuardsActuallyCatchOne(t *testing.T) {
+	dir := t.TempDir()
+	for rel, src := range map[string]string{
+		// Allowed.
+		"internal/instance/enrolled.go":       "package instance\n\nfunc f(s interface{ EnrolledProxiesByTenant() }) { s.EnrolledProxiesByTenant() }\n",
+		"internal/store/enrolled_test.go":     "package store_test\n\nfunc f(s interface{ EnrolledProxiesByTenant() }) { s.EnrolledProxiesByTenant() }\n",
+		"internal/httpapi/north/fleetsize.go": "package north\n\nfunc f(c interface{ CountEnrolled() }) { c.CountEnrolled() }\n",
+		"internal/daemon/serve.go":            "package daemon\n\nimport \"x/north\"\n\nfunc f() { north.WithDeploymentFleetSize() }\n",
+		// Each one a handler could be handed the whole count through.
+		"internal/httpapi/north/instance.go": "package north\n\nfunc f(c interface{ CountEnrolled() }) { c.CountEnrolled() }\n",
+		"server/fleet.go":                    "package server\n\nimport \"x/north\"\n\nfunc f() { north.WithDeploymentFleetSize() }\n",
+		"internal/fleet/summary.go":          "package fleet\n\nfunc f(s interface{ EnrolledProxiesByTenant() }) { s.EnrolledProxiesByTenant() }\n",
+		"internal/instance/enrolled_test.go": "package instance\n\nfunc f(s interface{ EnrolledProxiesByTenant() }) { s.EnrolledProxiesByTenant() }\n",
+	} {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+	}
+	var got []string
+	for _, b := range checkFleetSizeGuards(t, dir) {
+		name, rest, _ := strings.Cut(b, " at ")
+		file, _, _ := strings.Cut(rest, ":")
+		got = append(got, name+" "+file)
+	}
+	want := []string{
+		"CountEnrolled internal/httpapi/north/instance.go",
+		"EnrolledProxiesByTenant internal/fleet/summary.go",
+		"EnrolledProxiesByTenant internal/instance/enrolled_test.go",
+		"WithDeploymentFleetSize server/fleet.go",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the guards found %v, want %v", got, want)
+	}
+}

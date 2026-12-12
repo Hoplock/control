@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1261,5 +1262,72 @@ func TestTheAccessLogNamesThePrincipalAndTheTenantItResolved(t *testing.T) {
 	}
 	if _, named := entry["tenant"]; named {
 		t.Errorf("a cross-tenant read logged one tenant, %v, beside its set", entry["tenant"])
+	}
+}
+
+// A host route reads the fleet's size of the tenants its caller covers and no
+// other (0076, M18, M24): with proxies enrolled in two tenants, every host
+// route in the table, asked by a caller covering one, is handed a count whose
+// tenants are all in its caller's set.
+func TestEveryHostRouteReadsTheFleetOfItsCallersTenantsOnly(t *testing.T) {
+	f := newServer(t)
+	ctx := t.Context()
+	for tenant, ids := range map[store.Tenant][]string{
+		"tenant-a": {"p-1", "p-2"},
+		"tenant-b": {"p-1", "p-2", "p-3"},
+	} {
+		for _, id := range ids {
+			if err := f.st.Proxies().Upsert(ctx, tenant, storetest.Proxy(id, "region")); err != nil {
+				t.Fatalf("enrol %s/%s: %v", tenant, id, err)
+			}
+		}
+	}
+	// An administrator in tenant-a with the auditor's reads in tenant-b: a
+	// tenant route is asked in tenant-a, and a cross-tenant read narrowed to
+	// tenant-a, so tenant-b is in the credential's scope and never in the
+	// request's.
+	token := f.token(t, "tenant-a", map[store.Tenant]identity.RoleSet{
+		"tenant-a": {identity.RoleAdmin}, "tenant-b": {identity.RoleAuditor},
+	})
+
+	hostRoutes := 0
+	for _, route := range f.server.Routes() {
+		if route.Provider == "" {
+			continue
+		}
+		hostRoutes++
+		path := samplePath(route.Pattern, "tenant-a")
+		if route.Access == "cross-tenant" {
+			path += "?" + north.TenantQueryParam + "=tenant-a"
+		}
+		t.Run(route.Method+" "+route.Pattern, func(t *testing.T) {
+			resp := f.do(t, route.Method, path, token, bytes.NewReader([]byte(`{}`)))
+			if resp.StatusCode/100 != 2 {
+				t.Fatalf("answered %d, want the handler's answer", resp.StatusCode)
+			}
+			var caller north.HostCaller
+			if err := json.NewDecoder(resp.Body).Decode(&caller); err != nil {
+				t.Fatal(err)
+			}
+			covers := caller.Tenants
+			if caller.Tenant != "" {
+				covers = []ext.Tenant{caller.Tenant}
+			}
+			var read map[ext.Tenant]int
+			if err := json.Unmarshal([]byte(resp.Header.Get(fleetSizeHeader)), &read); err != nil {
+				t.Fatalf("the handler read no fleet size: %q", resp.Header.Get(fleetSizeHeader))
+			}
+			for tenant := range read {
+				if !slices.Contains(covers, tenant) {
+					t.Errorf("the handler was handed tenant %s's fleet; its caller covers %v", tenant, covers)
+				}
+			}
+			if !maps.Equal(read, map[ext.Tenant]int{"tenant-a": 2}) {
+				t.Errorf("the handler read %v, want tenant-a's two", read)
+			}
+		})
+	}
+	if hostRoutes != len(testHostRoutes()) {
+		t.Fatalf("enumerated %d host routes, want %d", hostRoutes, len(testHostRoutes()))
 	}
 }

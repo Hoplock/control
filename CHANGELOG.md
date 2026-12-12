@@ -31,6 +31,41 @@ What a release is, when one is cut, and what its number promises is decision
 
 ## Unreleased
 
+## v0.63.0
+
+Phase 0076, a host reads how many proxies are enrolled (M15, M18, M24, M5,
+M6, M14, M19, M23). `ext/` is untouched, `server/` gains members and changes
+none, the vendored contract is untouched, the north-bound API's routes,
+answers and version are unchanged — `versions.north_api` is still `9` and
+`north_api_min` `1` — and there is no migration. Nothing is listed under
+`### Breaking`.
+
+- **A host reads the proxies enrolled with the deployment, per tenant and in
+  total, inside its routes and a report provider's calls.**
+  `server.ReadFleetSize(ctx)` returns a `server.FleetSize` (`Total`,
+  `ByTenant`, `ObservedAt`) for the tenants the request covers: a tenant
+  route's tenant, a cross-tenant read's resolved set, or the tenant a
+  registered `ext.ReportProvider` is answering for. It never counts a tenant
+  the request does not cover. "Enrolled" is the enrollment state, exactly as
+  `GET …/instance/health` counts a fleet's `enrolled`: pending and revoked
+  proxies are not counted, and a stale or never-reporting proxy is.
+- **A host reads the same on the daemon, for every tenant, through the
+  context `server.Options.Started` hands it.** `Started`, when set, is called
+  once by the daemon — never by a subcommand — after the registry is sealed
+  and the action handler and identity sync are started, and before either
+  listener opens. Its context is the server's lifetime, and
+  `ReadFleetSize` answers on it and on every context derived from it. A
+  `Started` that panics or has not returned within 30 seconds is logged at
+  ERROR (`host_started_failed`, naming the provider), and Control serves
+  regardless. A host that sets `Started` must set `Provider`.
+- **Anywhere else, `ReadFleetSize` returns `server.ErrNoFleetSize`**: in
+  `HostConfig`, in a subcommand, on a context Control did not hand out, and
+  on `Started`'s context once the daemon has stopped. A count that cannot be
+  made is an error wrapping why, never a zero count.
+- **The count is never more than `instance.health_interval` old**, and it is
+  made at most once per that interval on each node, through the pool health
+  reads (`instance.health_connections`), however often a host asks.
+
 ## v0.62.1
 
 A dependency fix, with no phase: `ext/`, `server/`, the vendored contract and

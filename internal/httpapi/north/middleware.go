@@ -64,6 +64,7 @@ const (
 	ctxKeyTenants
 	ctxKeyProviderCaller
 	ctxKeyActingOperator
+	ctxKeyFleetSize
 )
 
 // requestFacts is what the access log learns from a middleware INSIDE it.
