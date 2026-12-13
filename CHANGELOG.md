@@ -31,6 +31,39 @@ What a release is, when one is cut, and what its number promises is decision
 
 ## Unreleased
 
+## v0.64.0
+
+Phase 0077, the asker's groups on a grant request (M10, M7, M15, M18, M11,
+M23). Run `hoplock-control migrate`: migration `0027` adds one column to
+`grant_requests`, `requested_by_groups`, with a default, so no row is
+rewritten and nothing is backfilled. No signature in `ext/` or `server/`
+changes, the vendored contract is untouched, and the north-bound API's routes,
+answers and version are unchanged — `versions.north_api` is still `9` and
+`north_api_min` `1`. Nothing is listed under `### Breaking`.
+
+- **A registered `ext.GrantWorkflow` reads the groups of the person who asked,
+  through either door.** On every `ext.GrantRequest`, `RequestedBy.Groups` are
+  the groups Control held for that person in the request's tenant when the
+  request was raised: an administrator's create on someone's behalf carries
+  the administrator's, and a requester's own request carries the requester's.
+  They are read from Control's own store, never from the credential, and kept
+  on the request, so every resubmission of it carries the same groups,
+  whatever has changed since. A machine token has no person behind it, and its
+  requests carry none, a supervisor's token included. So a workflow can apply
+  one rule for who may ask, by subject or by group, to both doors. A workflow
+  that already matches on `RequestedBy.Groups` starts matching from the
+  release its host pins, with no change to its code.
+- **`Subject.Groups` are unchanged:** still read each time a request is
+  submitted. Through a requester's own door the two describe one person, and
+  differ only when that person's groups changed between the request and a
+  resubmission. The `ext` documentation of `RequestedBy` and of
+  `GrantWorkflow` says so.
+- **A request raised before this release carries no groups**, and is
+  resubmitted exactly as it was first submitted.
+- **A failure reading the asker's groups is an outage:** the create answers
+  `5xx`, stores nothing and does not call the workflow. A person who never
+  signed in to the tenant has no groups, as before.
+
 ## v0.63.0
 
 Phase 0076, a host reads how many proxies are enrolled (M15, M18, M24, M5,

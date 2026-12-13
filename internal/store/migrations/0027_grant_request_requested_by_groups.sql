@@ -1,0 +1,38 @@
+-- 0027 — the asker's groups, kept on a grant request (prompt 0077; PLAN M10,
+-- M7, M15, M18, M11).
+--
+-- Scope: one column on `grant_requests`. No table, no index, no row rewritten.
+--
+-- ---------------------------------------------------------------------------
+-- WHY
+-- ---------------------------------------------------------------------------
+--
+-- A registered ext.GrantWorkflow applies a rule for who may ask to every
+-- request, through both of Control's doors, and matches the asker by subject
+-- id or by group. Through an administrator's create the asker is not the
+-- holder, and nothing carried the asker's groups. So the request keeps them:
+-- the groups Control held for the person who raised it, in the request's
+-- tenant, read from their subject row in the transaction that inserts the
+-- request — the row a session's groups and Subject's groups are read from
+-- too, never the credential (M7).
+--
+-- They are a snapshot, as `requested_by_break_glass` is (0016). Who may ask is
+-- a fact about the moment of asking, the poller resubmits a request with no
+-- actor to read them from, and Submit is idempotent on the request id, so what
+-- it is handed must not drift between submissions. A machine token has no
+-- person behind it, and its requests keep none.
+--
+-- ---------------------------------------------------------------------------
+-- WHY NOTHING IS BACKFILLED
+-- ---------------------------------------------------------------------------
+--
+-- A request raised before this migration keeps the default, no groups, and is
+-- resubmitted exactly as it was first submitted, so a workflow's answer to it
+-- does not change. Filling it from today's subject rows would write today's
+-- groups as though they were the groups held when the request was raised,
+-- which is the one thing this column must never say.
+--
+-- The default stays: it is what a request with no person behind it holds, and
+-- the store writes an empty array for one rather than leaving the column out.
+
+ALTER TABLE grant_requests ADD COLUMN requested_by_groups text[] NOT NULL DEFAULT '{}';

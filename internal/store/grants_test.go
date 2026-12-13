@@ -373,6 +373,80 @@ func TestAGrantRequestIsDecidedOnce(t *testing.T) {
 	}
 }
 
+// The asker's groups (0077) are kept on the request as they were written, and
+// read back by every read of a request: the one-request reads, the pending
+// pass the poller resubmits from, and a holder's page. A request written with
+// none, and a row written at the column's default as one raised before the
+// column existed was, reads back with none.
+func TestAGrantRequestKeepsTheAskersGroups(t *testing.T) {
+	t.Parallel()
+	st := storetest.New(t)
+	ctx := t.Context()
+
+	asked := storetest.GrantRequest("gr-groups", "alice", time.Hour)
+	asked.RequestedByGroups = []string{"dba", "sre"}
+	token := storetest.GrantRequest("gr-token", "alice", time.Hour)
+	token.RequestedBy = store.GrantActor{Principal: "tok-1"}
+	storetest.Seed(t, st, storetest.Fixture{
+		Tenant: tenantA, GrantRequests: []store.GrantRequest{asked, token},
+	})
+	// As a request raised before migration 0027 is: the column left out, so
+	// it holds its default.
+	if _, err := st.Pool().Exec(ctx, `
+		INSERT INTO grant_requests (tenant, request_id, subject_id, scope, not_before, expires_at,
+		                            requested_by, requested_by_principal)
+		VALUES ($1, 'gr-before', 'alice', 'target:*', now(), now() + interval '1 hour', 'admin', 'p-admin')`,
+		tenantA); err != nil {
+		t.Fatalf("insert at the default: %v", err)
+	}
+
+	want := map[string][]string{"gr-groups": {"dba", "sre"}, "gr-token": nil, "gr-before": nil}
+	check := func(how string, req store.GrantRequest) {
+		t.Helper()
+		w, ok := want[req.ID]
+		if !ok {
+			t.Fatalf("%s read an unexpected request %s", how, req.ID)
+		}
+		if len(req.RequestedByGroups) != len(w) || (len(w) > 0 && !reflect.DeepEqual(req.RequestedByGroups, w)) {
+			t.Errorf("%s: %s reads back with groups %q, want %q", how, req.ID, req.RequestedByGroups, w)
+		}
+	}
+	for id := range want {
+		got, err := st.GrantRequests().Get(ctx, tenantA, id)
+		if err != nil {
+			t.Fatalf("Get %s: %v", id, err)
+		}
+		check("Get", got)
+		got, err = st.GrantRequests().GetForSubject(ctx, tenantA, "alice", id)
+		if err != nil {
+			t.Fatalf("GetForSubject %s: %v", id, err)
+		}
+		check("GetForSubject", got)
+	}
+	pending, err := st.GrantRequests().ListPending(ctx, tenantA, 0)
+	if err != nil || len(pending) != len(want) {
+		t.Fatalf("ListPending = %d requests, %v; want %d", len(pending), err, len(want))
+	}
+	for _, req := range pending {
+		check("ListPending", req)
+	}
+	page, err := st.GrantRequests().PageForSubject(ctx, tenantA, "alice", store.GrantRequestQuery{},
+		store.Page{Limit: store.DefaultPageLimit})
+	if err != nil || len(page.Rows) != len(want) {
+		t.Fatalf("PageForSubject = %d requests, %v; want %d", len(page.Rows), err, len(want))
+	}
+	for _, req := range page.Rows {
+		check("PageForSubject", req)
+	}
+
+	var stored []string
+	if err := st.Pool().QueryRow(ctx,
+		`SELECT requested_by_groups FROM grant_requests WHERE tenant = $1 AND request_id = 'gr-groups'`,
+		tenantA).Scan(&stored); err != nil || !reflect.DeepEqual(stored, []string{"dba", "sre"}) {
+		t.Errorf("the column holds %q, %v; want [dba sre]", stored, err)
+	}
+}
+
 // A requester's own requests (0016): the subject is a predicate in the query,
 // so somebody else's request in the same tenant is not found rather than found
 // and then refused, and never appears in the list.

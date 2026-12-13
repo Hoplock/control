@@ -102,7 +102,13 @@ func withIDs() harnessOption {
 
 func newHarness(t *testing.T, opts ...harnessOption) *harness {
 	t.Helper()
-	st := storetest.New(t)
+	return newHarnessOn(t, storetest.New(t), opts...)
+}
+
+// newHarnessOn is newHarness over a store the test built, for one opened with
+// options of its own.
+func newHarnessOn(t *testing.T, st *store.Store, opts ...harnessOption) *harness {
+	t.Helper()
 	h := &harness{
 		t:     t,
 		store: st,

@@ -324,7 +324,7 @@ const grantRequestColumns = `request_id, subject_id, scope, scope_targets, scope
 	`not_before, expires_at, reason_code, reason, external_ref, ` +
 	`requested_by, requested_by_principal, requested_by_break_glass, requested_at, ` +
 	`workflow_provider, workflow_ref, state, outcome_code, outcome_text, approvals, ` +
-	`window_clamped, grant_id, decided_at, polled_at`
+	`window_clamped, grant_id, decided_at, polled_at, requested_by_groups`
 
 // defaultPendingLimit bounds one pass over a tenant's pending requests.
 const defaultPendingLimit = 50
@@ -359,14 +359,15 @@ func (r grantRequestRepo) Insert(ctx context.Context, tenant Tenant, req GrantRe
 		INSERT INTO grant_requests (tenant, request_id, subject_id, scope, scope_targets, scope_labels,
 		                            scope_zones, not_before, expires_at, reason_code, reason, external_ref,
 		                            requested_by, requested_by_principal, requested_by_break_glass,
-		                            requested_at, workflow_provider, workflow_ref, state)
+		                            requested_at, workflow_provider, workflow_ref, state, requested_by_groups)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-		        COALESCE($16, now()), $17, $18, 'pending')`,
+		        COALESCE($16, now()), $17, $18, 'pending', $19)`,
 		tenant, req.ID, req.SubjectID, req.Scope,
 		nonNilStrings(req.ScopeTargets), nonNilMap(req.ScopeLabels), nonNilStrings(req.ScopeZones),
 		req.NotBefore, req.ExpiresAt, req.ReasonCode, req.Reason, req.ExternalRef,
 		req.RequestedBy.Subject, req.RequestedBy.Principal, req.RequestedBy.BreakGlass,
-		nullableTime(req.RequestedAt), req.WorkflowProvider, req.WorkflowRef)
+		nullableTime(req.RequestedAt), req.WorkflowProvider, req.WorkflowRef,
+		nonNilStrings(req.RequestedByGroups))
 	return wrap(op, err)
 }
 
@@ -592,7 +593,7 @@ func scanGrantRequest(op string, row rowScanner) (GrantRequest, error) {
 		&req.NotBefore, &req.ExpiresAt, &req.ReasonCode, &req.Reason, &req.ExternalRef,
 		&req.RequestedBy.Subject, &req.RequestedBy.Principal, &req.RequestedBy.BreakGlass, &req.RequestedAt,
 		&req.WorkflowProvider, &req.WorkflowRef, &state, &req.OutcomeCode, &req.OutcomeText, &approvals,
-		&req.WindowClamped, &req.GrantID, &decidedAt, &polledAt)
+		&req.WindowClamped, &req.GrantID, &decidedAt, &polledAt, &req.RequestedByGroups)
 	if err != nil {
 		return GrantRequest{}, wrap(op, err)
 	}
